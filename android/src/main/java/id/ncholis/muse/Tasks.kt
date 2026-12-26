@@ -56,11 +56,18 @@ fun ColumnScope.Tasks(accounts: List<Account>, open: (String) -> Unit) {
     if (current != null) LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()) {
         if (current != null) key(current.id) {
-            val session = remember { Session(context, current.id) {} }
-            SessionPage(session, desktop = true)
-            LaunchedEffect(session) {
-                results[current.id] = session.tasks()
-                queue = queue.drop(1)
+            if (!Routes.allowed(current.id)) LaunchedEffect(Unit) {
+                if (Routes.use(current.id) != null) {
+                    results[current.id] = null
+                    queue = queue.drop(1)
+                }
+            } else {
+                val session = remember { Session(context, current.id) {} }
+                SessionPage(session, desktop = true)
+                LaunchedEffect(session) {
+                    results[current.id] = session.tasks()
+                    queue = queue.drop(1)
+                }
             }
         }
         val rows = accounts.flatMap { a -> results[a.id].orEmpty().map { a to it } }

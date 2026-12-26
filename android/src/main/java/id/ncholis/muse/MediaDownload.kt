@@ -68,7 +68,7 @@ internal class PageMedia(private val session: Session) {
         check(supported) { "Perbarui Android System WebView untuk menyimpan media dari halaman Muse." }
         val generation = session.generation
         suspend fun read(offset: Int): JSONObject {
-            check(session.samePage(generation) && MuseVpn.allowed())
+            check(session.samePage(generation) && session.online)
             val token = UUID.randomUUID().toString()
             val result = CompletableDeferred<JSONObject>()
             pending = token to result
@@ -99,14 +99,15 @@ internal class PageMedia(private val session: Session) {
     }
 }
 
-private suspend fun copyMediaUrl(url: URI, userAgent: String?, cookies: CookieManager, output: OutputStream): Pair<String?, String> {
+private suspend fun copyMediaUrl(url: URI, userAgent: String?, cookies: CookieManager, output: OutputStream, session: Session): Pair<String?, String> {
     val network = MuseVpn.downloadNetwork()
     return withContext(Dispatchers.IO) {
         var source = url
         repeat(6) {
-            check(MuseVpn.allowed())
+            check(session.online)
             val address = source.toURL()
-            val connection = (network?.openConnection(address) ?: address.openConnection()) as HttpsURLConnection
+            val connection = (Routes.proxy()?.let(address::openConnection) ?: network?.openConnection(address)
+                ?: address.openConnection()) as HttpsURLConnection
             try {
                 connection.connectTimeout = 15000
                 connection.readTimeout = 20000
@@ -129,7 +130,7 @@ private suspend fun copyMediaUrl(url: URI, userAgent: String?, cookies: CookieMa
                             val buffer = ByteArray(32768)
                             while (true) {
                                 ensureActive()
-                                check(MuseVpn.allowed())
+                                check(session.online)
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 total += n
@@ -187,9 +188,9 @@ internal fun MediaDownloadPicker(session: Session): String? {
             if (status != null || !allowed(page.url, true)) return@DownloadListener
             val address = mediaUrl(url)
             val local = localMedia(url)
-            if (!MuseVpn.allowed() || (address == null && !local) || length > mediaLimit || url.length > 512 * 1024) {
+            if (!session.online || (address == null && !local) || length > mediaLimit || url.length > 512 * 1024) {
                 session.error = when {
-                    !MuseVpn.allowed() -> "Sambungkan VPN untuk mengunduh."
+                    !session.online -> "Jalur akun ini terputus. Buka lagi akunnya untuk mengunduh."
                     length > mediaLimit -> "Ukuran media maksimal 128 MB."
                     url.length > 512 * 1024 -> "Tautan media terlalu panjang untuk disimpan."
                     else -> "Alamat unduhan media tidak diizinkan."
@@ -207,7 +208,7 @@ internal fun MediaDownloadPicker(session: Session): String? {
                         if (address == null) disposition to media.copy(url, output) else {
                             val cookies = if (profilesAvailable()) WebViewCompat.getProfile(page).cookieManager
                                 else CookieManager.getInstance()
-                            copyMediaUrl(address, userAgent, cookies, output)
+                            copyMediaUrl(address, userAgent, cookies, output, session)
                         }
                     }
                     val content = type.substringBefore(';').ifBlank { mime.orEmpty() }.ifBlank { "application/octet-stream" }

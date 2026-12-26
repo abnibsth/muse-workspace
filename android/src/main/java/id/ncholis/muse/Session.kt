@@ -29,7 +29,7 @@ internal fun dataImage(url: String?): ImageBitmap? = runCatching {
 }.getOrNull()
 
 @SuppressLint("SetJavaScriptEnabled")
-class Session(private val context: Context, private val profile: String, val saveQuota: (String) -> Unit) {
+class Session(private val context: Context, internal val profile: String, val saveQuota: (String) -> Unit) {
     private companion object {
         val scripts = mutableMapOf<String, String>()
     }
@@ -63,12 +63,28 @@ class Session(private val context: Context, private val profile: String, val sav
     fun samePage(start: Int) = start == generation && loaded && allowed(page.url, true)
 
     private var loaded = false
+    /** Halaman sudah dikosongkan. Sesi ini tidak bisa dipakai lagi. */
+    internal var retired = false
+        private set
+    /** Halaman hanya boleh dipakai selama jalur akunnya yang aktif. */
+    internal val online get() = !retired && Routes.allowed(profile)
+
+    internal fun retire() {
+        if (retired) return
+        retired = true
+        loaded = false
+        ready = false
+        page.stopLoading()
+        page.loadUrl("about:blank")
+    }
     var downloadLink: ((String, String) -> Boolean)? = null
 
     // Satu per WebView: listener yang sama tidak boleh didaftarkan dua kali.
     internal val media by lazy { PageMedia(this) }
     val page = WebView(context).apply {
         if (profile != "default") WebViewCompat.setProfile(this, profile)
+        if (Routes.custom(profile) && Routes.supported) WebViewCompat.addDocumentStartJavaScript(this,
+            context.assets.open("rtc_guard.js").bufferedReader().use { it.readText() }, setOf("*"))
         // WebView dengan tinggi WRAP_CONTENT dapat menghitung 100dvh sebagai nol.
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         settings.apply {
@@ -89,6 +105,7 @@ class Session(private val context: Context, private val profile: String, val sav
             }
 
             override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
+                if (retired) return
                 generation++
                 loading = true
                 needsLogin = false
@@ -100,7 +117,7 @@ class Session(private val context: Context, private val profile: String, val sav
                 messages = emptyList()
                 status = "Memuat…"
                 error = ""
-                if (!MuseVpn.allowed() || !allowed(url)) {
+                if (!online || !allowed(url)) {
                     view.stopLoading()
                     error = "Alamat tidak diizinkan."
                 }
@@ -122,17 +139,19 @@ class Session(private val context: Context, private val profile: String, val sav
             }
         }
         doOnLayout {
-            if (MuseVpn.allowed()) loadUrl("https://muse.ai/")
+            if (online) loadUrl("https://muse.ai/")
             else {
                 loading = false
-                error = "Akses Muse dijeda. Periksa VPN."
+                error = "Akses Muse dijeda. Periksa VPN atau jalur akun."
             }
         }
     }
 
+    init { Routes.register(this) }
+
     // Periksa lagi di dokumen tujuan jika navigasi terjadi saat perintah mengantre.
     private suspend fun runScript(js: String): JSONObject? {
-        if (!loaded || !MuseVpn.allowed() || !allowed(page.url, true)) return null
+        if (!loaded || !online || !allowed(page.url, true)) return null
         val start = generation
         val value = withTimeoutOrNull(5000) {
             suspendCancellableCoroutine<String?> { c ->
@@ -151,7 +170,7 @@ class Session(private val context: Context, private val profile: String, val sav
     internal suspend fun openNetworkActivity(request: PeerVisit) {
         val link = request.link
         if (openingActivity || switching || sending) return
-        if (!MuseVpn.allowed()) return
+        if (!online) return
         if (link != null) {
             if (!invitePattern.matches(link)) return
             original = true
@@ -190,7 +209,7 @@ class Session(private val context: Context, private val profile: String, val sav
     /** Membuka Muse Network lalu mengulang skrip sampai hasilnya siap. */
     private suspend fun network(js: String, done: (JSONObject) -> Boolean): JSONObject? {
         repeat(60) {
-            if (sending || switching || !MuseVpn.allowed()) return null
+            if (sending || switching || !online) return null
             if (loaded && page.url?.startsWith("https://muse.ai/connections") != true) {
                 page.loadUrl("https://muse.ai/connections")
                 delay(1000)
@@ -202,7 +221,7 @@ class Session(private val context: Context, private val profile: String, val sav
 
     /** Satu langkah sambung Muse Network (lihat connect.js). `url` null berarti tetap di halaman sekarang. */
     internal suspend fun connect(step: JSONObject, url: String? = "https://muse.ai/connections"): JSONObject? {
-        if (sending || switching || !MuseVpn.allowed()) return null
+        if (sending || switching || !online) return null
         if (url != null) {
             page.loadUrl(url)
             delay(1000)
@@ -262,16 +281,16 @@ class Session(private val context: Context, private val profile: String, val sav
     /** Membaca tombol Muse di obrolan utama, atau menekan satu bila `click` diisi. */
     /** Membaca halaman yang sedang terbuka tanpa memindahkannya, untuk layar Akun. */
     internal suspend fun glance(): JSONObject? {
-        if (!loaded || sending || switching || !MuseVpn.allowed()) return null
+        if (!loaded || sending || switching || !online) return null
         return runScript(script("glance"))?.takeIf { it.optBoolean("ok") }
     }
 
     /** Menekan tombol di halaman yang sedang terbuka. */
     internal suspend fun pressHere(click: JSONObject): Boolean =
-        loaded && MuseVpn.allowed() && runScript(script("actions").replace("__CLICK__", click.toString()))?.optBoolean("ok") == true
+        loaded && online && runScript(script("actions").replace("__CLICK__", click.toString()))?.optBoolean("ok") == true
 
     internal suspend fun actions(click: JSONObject? = null): JSONObject? {
-        if (sending || switching || !MuseVpn.allowed()) return null
+        if (sending || switching || !online) return null
         if (page.url != "https://muse.ai/") {
             if (page.url == null) return null
             page.loadUrl("https://muse.ai/")
@@ -287,7 +306,7 @@ class Session(private val context: Context, private val profile: String, val sav
 
     /** Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse milik akun ini. */
     internal suspend fun sendToPeers(to: List<String>, text: String, files: JSONArray = JSONArray()): Boolean {
-        if (!loaded || !MuseVpn.allowed()) return false
+        if (!loaded || !online) return false
         if (page.url != "https://muse.ai/") page.loadUrl("https://muse.ai/")
         withTimeoutOrNull(30000) { delay(1000); while (!ready) delay(500) } ?: return false
         if (!switchChat(false)) return false

@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
         prefs.cleanRemovedProfiles()
         MuseVpn.init(applicationContext, prefs)
+        Routes.init(prefs)
         palette = prefs.getString("palette", "").orEmpty()
         darkMode = prefs.getBoolean("dark", true)
         setContent {
@@ -156,9 +157,11 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     val blocked = MuseVpn.blocked
     val visibleAccount = rememberUpdatedState(active.takeIf { resumed && !blocked })
     fun open(id: String) {
-        val chat = chats[id] ?: AccountChat(context, prefs, id)
-        // Pertahankan tiga chat terakhir agar balasan masih bisa terdeteksi saat berganti akun.
-        chats = (chats - id).entries.toList().takeLast(2).associate { it.toPair() } + (id to chat)
+        if (Routes.allowed(id)) {
+            val chat = chats[id]?.takeUnless { it.session.retired } ?: AccountChat(context, prefs, id)
+            // Pertahankan tiga chat terakhir agar balasan masih bisa terdeteksi saat berganti akun.
+            chats = (chats - id).entries.toList().takeLast(2).associate { it.toPair() } + (id to chat)
+        }
         prefs.edit().putString("last", id).apply()
         active = id
     }
@@ -186,7 +189,10 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         }
         consume()
     }
+    LaunchedEffect(Unit) { Routes.load() }
+    LaunchedEffect(Routes.revision) { chats = chats.filterValues { !it.session.retired } }
     LaunchedEffect(blocked, ids) {
+        if (blocked) Routes.close()
         peers.keys.toList().filterNot { it in ids }.forEach { peers.remove(it) }
         chats = if (blocked) emptyMap() else chats.filterKeys { it in ids }
         if (blocked && active != null) {
@@ -238,8 +244,9 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     } }
     SideEffect { chatOpen = current != null && !blocked }
     if (current != null && !blocked) {
-        val chat = chats[current]
-        if (chat == null) LaunchedEffect(current) { open(current) }
+        val chat = chats[current]?.takeUnless { it.session.retired }
+        if (!Routes.allowed(current)) RouteGate(current, prefs.getString(current, "Muse").orEmpty(), { active = null }) {}
+        else if (chat == null) LaunchedEffect(current) { open(current) }
         else if (pip) {
             // Jendela kecil hanya berisi halaman Muse akun yang sedang dibuka.
             // Halaman digambar dua kali ukuran jendela lalu dikecilkan, supaya balasan ikut terlihat.
@@ -399,7 +406,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                     session.sending -> "Memproses…"
                     session.loading -> "Menghubungkan…"
                     session.needsLogin -> "Masuk ke Muse"
-                    session.status == "Terhubung" -> quota + if (MuseVpn.active) " · VPN" else ""
+                    session.status == "Terhubung" -> quota + (if (MuseVpn.active) " · VPN" else "") + Routes.label(id).let { if (it.isEmpty()) "" else " · $it" }
                     else -> session.status
                 }, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
@@ -456,7 +463,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         color = colors.onSurfaceVariant, style = type.bodySmall)
-    if (!videoVpnNoticeDismissed && !session.loading && !session.needsLogin && !MuseVpn.active) {
+    if (!videoVpnNoticeDismissed && !session.loading && !session.needsLogin && !MuseVpn.active && !Routes.custom(id)) {
         Surface(color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Pembuatan video di Muse perlu VPN. Gunakan VPN Muse Workspace atau VPN lain yang mencakup aplikasi ini.",

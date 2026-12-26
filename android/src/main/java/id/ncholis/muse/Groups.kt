@@ -96,7 +96,13 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
         BackHandler { open(null) }
         val leader = current.members.firstNotNullOfOrNull { id -> accounts.find { it.id == id } }
         key(current.id) {
-            if (leader != null) GroupChat(current, leader, accounts.filter { it.id in current.members }) { open(null) }
+            // Anggota beda jalur tidak dibuka lewat jalur ketua, karena itu membocorkan hubungan antarakun.
+            if (leader != null) RouteGate(leader.id, leader.name, { open(null) }) {
+                val (here, apart) = accounts.filter { it.id in current.members }.partition { Routes.allowed(it.id) }
+                if (apart.isNotEmpty()) Text("Jalur berbeda, tidak dibuka di sini: ${apart.joinToString { it.name }}.",
+                    Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                GroupChat(current, leader, here) { open(null) }
+            }
             else {
                 TextButton({ open(null) }) { Text("Semua grup") }
                 Text("Masuk ke akun anggota dan perbarui kuota di tab Akun.", Modifier.padding(18.dp))

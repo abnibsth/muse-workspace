@@ -84,6 +84,8 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     val accent = if (dark) Color(0xFFFF9D6B) else Color(0xFFB83C0F)
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var failed by remember { mutableIntStateOf(0) }
+    var routing by remember { mutableStateOf<Account?>(null) }
+    routing?.let { a -> RouteDialog(a.id, a.name) { routing = null; revision++ } }
     val blocked = MuseVpn.blocked
     LaunchedEffect(blocked) { if (blocked) queue = emptyList() }
     val updating = queue.firstOrNull()?.takeUnless { blocked }
@@ -292,8 +294,10 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                         revision++
                     }, all = all, canDelete = updating == null, canRefresh = !blocked && a in usable && updating == null,
                     refresh = { failed = 0; queue = listOf(a.id) },
+                    route = { queue = emptyList(); routing = a }, routeLabel = Routes.label(a.id),
                     affected = { prefs.affectedGroups(a.id) },
                     remove = {
+                        Routes.forget(a.id)
                         prefs.removeAccount(a.id, drafts)
                         expanded = null
                         query = ""
@@ -354,6 +358,15 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
 @Composable
 private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean) -> Unit) {
     val context = LocalContext.current
+    if (!Routes.allowed(id)) {
+        LaunchedEffect(Unit) {
+            if (Routes.use(id) != null) {
+                prefs.recordQuota(id, "Kuota belum terbaca")
+                done(false)
+            }
+        }
+        return
+    }
     val session = remember {
         Session(context, id) {
             val ok = it != "Kuota belum terbaca"
@@ -372,7 +385,7 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
     accent: Color, recent: Boolean, unread: Boolean, expand: () -> Unit, open: () -> Unit,
     save: (String, String, Boolean) -> Unit, all: List<Account>, canDelete: Boolean, canRefresh: Boolean,
     refresh: () -> Unit, affected: () -> List<GroupChange>, remove: () -> Unit, live: String? = null,
-    last: String = "", working: Boolean = false) {
+    last: String = "", working: Boolean = false, route: () -> Unit = {}, routeLabel: String = "") {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     var menu by remember { mutableStateOf(false) }
@@ -422,6 +435,7 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                     else -> a.quota
                 }, style = t.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (a.login || live == "Menunggu Anda") accent else c.primary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (routeLabel.isNotEmpty()) Text(routeLabel, style = t.bodySmall, color = c.onSurfaceVariant)
                 if (working) Dots()
                 else if (last.isNotBlank()) Text(last, Modifier.padding(top = 3.dp), style = t.bodySmall, color = c.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -434,6 +448,7 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                         { menu = false; save(a.name, a.tags, !a.pinned) })
                     DropdownMenuItem({ Text("Perbarui kuota") }, { menu = false; refresh() }, enabled = canRefresh)
                     DropdownMenuItem({ Text("Ubah nama dan tag") }, { menu = false; edit = true })
+                    DropdownMenuItem({ Text("Atur jalur") }, { menu = false; route() })
                     HorizontalDivider()
                     DropdownMenuItem({ Text("Hapus akun", color = c.error) },
                         { menu = false; deleting = true }, enabled = canDelete)
