@@ -30,12 +30,17 @@ internal fun SharedPreferences.affectedGroups(id: String) = all.mapNotNull { (ke
 internal fun SharedPreferences.Editor.removeGroup(key: String): SharedPreferences.Editor =
     remove(key).remove("roles-$key").remove("mode-$key")
 
+internal fun SharedPreferences.Editor.forgetAccount(id: String): SharedPreferences.Editor {
+    remove(id)
+    for (field in listOf("tags", "pin", "quota", "extra", "reset", "time", "stale", "unread", "avatar", "route")) remove("$field-$id")
+    return this
+}
+
 internal fun SharedPreferences.removeAccount(id: String, drafts: Drafts) {
     val ids = getStringSet("ids", emptySet()).orEmpty()
     if (id !in ids) return
-    val editor = edit().putStringSet("ids", ids - id).remove(id)
+    val editor = edit().putStringSet("ids", ids - id).forgetAccount(id)
     if (getString("last", null) == id) editor.remove("last")
-    for (field in listOf("tags", "pin", "quota", "extra", "reset", "time", "stale", "unread", "avatar")) editor.remove("$field-$id")
     for (group in affectedGroups(id)) {
         if (group.remaining.size < 2) editor.removeGroup(group.key)
         else {
