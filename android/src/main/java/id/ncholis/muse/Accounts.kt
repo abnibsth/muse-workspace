@@ -27,6 +27,9 @@ internal fun SharedPreferences.affectedGroups(id: String) = all.mapNotNull { (ke
     if (id in members) GroupChange(key, data.getString(0), members - id) else null
 }
 
+internal fun SharedPreferences.Editor.removeGroup(key: String): SharedPreferences.Editor =
+    remove(key).remove("roles-$key").remove("mode-$key")
+
 internal fun SharedPreferences.removeAccount(id: String, drafts: Drafts) {
     val ids = getStringSet("ids", emptySet()).orEmpty()
     if (id !in ids) return
@@ -34,8 +37,7 @@ internal fun SharedPreferences.removeAccount(id: String, drafts: Drafts) {
     if (getString("last", null) == id) editor.remove("last")
     for (field in listOf("tags", "pin", "quota", "extra", "reset", "time", "stale", "unread", "avatar")) editor.remove("$field-$id")
     for (group in affectedGroups(id)) {
-        if (group.remaining.size < 2) editor.remove(group.key)
-            .remove("roles-${group.key}").remove("mode-${group.key}")
+        if (group.remaining.size < 2) editor.removeGroup(group.key)
         else {
             val key = "roles-${group.key}"
             val roles = org.json.JSONObject(getString(key, null) ?: "{}")

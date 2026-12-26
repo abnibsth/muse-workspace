@@ -4,6 +4,8 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
+- Android: grup kini bisa dihapus lewat **Grup → Atur → Hapus grup**. Akun anggota dan percakapan di Muse tidak ikut terhapus.
+
 ## Android 0.1.0-beta11 - 2026-12-23
 
 - Nama kontak di atas chat grup tidak lagi terpotong oleh tombol **Hubungkan** dan **Kontak**.

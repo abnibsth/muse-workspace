@@ -50,6 +50,8 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
         })
     }
     var edit by remember { mutableStateOf<Group?>(null) }
+    var removing by remember { mutableStateOf<Group?>(null) }
+    val host = LocalContext.current as MainActivity
     val current = groups.find { it.id == active }
     if (current == null) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -124,6 +126,8 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
                             label = { Text("Peran (opsional)") }, singleLine = true)
                     }
                 }
+                if (groups.any { it.id == g.id }) TextButton({ edit = null; removing = g },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Hapus grup") }
             }
         }, confirmButton = { Button({
             val saved = Group(g.id, name.trim(), members, roles.filterKeys { it in members })
@@ -133,6 +137,18 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
             edit = null
         }, enabled = name.isNotBlank() && members.size in 2..50) { Text("Simpan") } },
             dismissButton = { TextButton({ edit = null }) { Text("Batal") } })
+    }
+    removing?.let { g ->
+        AlertDialog({ removing = null }, title = { Text("Hapus ${g.name}?") },
+            text = { Text("Grup ini dihapus dari HP. Akun anggota dan percakapannya di Muse tetap ada.") },
+            dismissButton = { TextButton({ removing = null }) { Text("Batal") } },
+            confirmButton = { Button({
+                prefs.edit().removeGroup(g.id).apply()
+                host.peerLogs.remove(g.id)
+                groups = groups.filterNot { it.id == g.id }
+                removing = null
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError)) { Text("Hapus grup") } })
     }
 }
 

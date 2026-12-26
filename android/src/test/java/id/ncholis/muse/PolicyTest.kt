@@ -70,6 +70,19 @@ class PolicyTest {
         assertNull(drafts.pending)
         assertEquals("Dua", drafts.read("B", "1"))
     }
+
+    @Test fun hapusGrupMembersihkanSemuaDatanya() {
+        val removed = mutableListOf<Any?>()
+        val type = android.content.SharedPreferences.Editor::class.java
+        val editor = java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            assertEquals("remove", method.name)
+            removed += args[0]
+            self
+        } as android.content.SharedPreferences.Editor
+        editor.removeGroup("group-1")
+        assertEquals(listOf<Any?>("group-1", "roles-group-1", "mode-group-1"), removed)
+    }
+
     @Test fun gabungTranskripGrup() {
         val mine = PeerMessage("", true, "2026-12-22T10:00:00Z", "Halo")
         val merged = mergePeerLogs(listOf(
