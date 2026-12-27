@@ -35,4 +35,37 @@ class RoutesTest {
         assertEquals("", proxyRoute("socks5://h:1080", "lain", "", "", old)?.password)
         assertEquals("", proxyRoute("socks5://h:1080", "", "", "", old)?.password)
     }
+
+    private val key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    private fun file(extra: String = "", allowed: String = "0.0.0.0/0") = "[Interface]\r\n# kunci\r\nPrivateKey = $key\r\n" +
+        "Address = 10.2.0.2/32\r\nDNS = 10.2.0.1\r\n$extra\r\n[Peer]\r\nPublicKey = $key\r\nAllowedIPs = $allowed\r\n" +
+        "Endpoint = 203.0.113.5:51820\r\n"
+
+    @Test fun berkasWireGuardBisaDisimpanLaluDipakaiLagi() {
+        val text = readTunnel(file().byteInputStream())
+        repeat(2) {
+            assertEquals(setOf("app.uji"), parseTunnel(text, "app.uji").`interface`.includedApplications)
+        }
+        for (bad in listOf("", file("ExcludedApplications = lain"), file("IncludedApplications = lain"),
+            file(allowed = "10.0.0.0/8"), file("Address = fd00::2/128"), file() + "[Peer]\nPublicKey = $key\n"))
+            assertTrue(bad, runCatching { parseTunnel(bad, "app.uji") }.isFailure)
+        assertTrue(runCatching { readTunnel("x".repeat(65537).byteInputStream()) }.isFailure)
+    }
+
+    @Test fun isianWireGuard() {
+        val old = tunnelRoute("isi", "sg", null)
+        assertEquals(RouteConfig(Kind.WireGuard, "isi", country = "SG"), old)
+        assertEquals("berkas lama dipertahankan", RouteConfig(Kind.WireGuard, "isi"), tunnelRoute(null, "", old))
+        assertNull("belum ada berkas", tunnelRoute(null, "", RouteConfig(Kind.Proxy, "socks5://h:1")))
+        assertNull("negara", tunnelRoute("isi", "Singapura", null))
+    }
+
+    @Test fun jalurAkunMendahuluiJalurUmum() {
+        val global = RouteConfig(Kind.WireGuard, "isi")
+        assertEquals(global, effectiveRoute(RouteConfig(), global))
+        assertEquals(RouteConfig(Kind.Direct), effectiveRoute(RouteConfig(Kind.Direct), global))
+        assertNull("jalur umum rusak menutup akun yang mengikutinya", effectiveRoute(RouteConfig(), null))
+        assertNull("jalur akun rusak tidak beralih ke jalur umum", effectiveRoute(null, global))
+        assertEquals("jalur akun tidak terganggu jalur umum yang rusak", global, effectiveRoute(global, null))
+    }
 }

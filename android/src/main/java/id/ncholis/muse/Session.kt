@@ -83,7 +83,7 @@ class Session(private val context: Context, internal val profile: String, val sa
     internal val media by lazy { PageMedia(this) }
     val page = WebView(context).apply {
         if (profile != "default") WebViewCompat.setProfile(this, profile)
-        if (Routes.custom(profile) && Routes.supported) WebViewCompat.addDocumentStartJavaScript(this,
+        if (Routes.supported && Routes.effective(profile)?.kind !in listOf(Kind.Direct, Kind.WireGuard)) WebViewCompat.addDocumentStartJavaScript(this,
             context.assets.open("rtc_guard.js").bufferedReader().use { it.readText() }, setOf("*"))
         // WebView dengan tinggi WRAP_CONTENT dapat menghitung 100dvh sebagai nol.
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)

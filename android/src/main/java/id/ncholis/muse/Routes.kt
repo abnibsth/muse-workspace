@@ -1,6 +1,8 @@
 package id.ncholis.muse
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
@@ -37,12 +39,22 @@ internal fun exitProblem(exit: Exit?, country: String): String? = when {
     else -> null
 }
 
+private fun countryCode(text: String) = text.trim().uppercase().takeIf { it.isEmpty() || Regex("[A-Z]{2}").matches(it) }
+
+/** [file] `null` berarti memakai berkas yang sudah tersimpan. */
+internal fun tunnelRoute(file: String?, country: String, old: RouteConfig?): RouteConfig? {
+    val value = file ?: old?.takeIf { it.kind == Kind.WireGuard }?.value ?: return null
+    return RouteConfig(Kind.WireGuard, value, country = countryCode(country) ?: return null)
+}
+
+/** Jalur yang benar-benar dipakai akun. `null` berarti ada yang rusak, jadi jalurnya tetap tertutup. */
+internal fun effectiveRoute(own: RouteConfig?, global: RouteConfig?) = if (own?.kind == Kind.Inherit) global else own
+
 /** Isian dialog menjadi jalur. Password kosong memakai yang lama, hanya untuk proxy dan username yang sama. */
 internal fun proxyRoute(address: String, user: String, password: String, country: String, old: RouteConfig?): RouteConfig? {
     val value = address.trim()
     val name = user.trim()
-    val code = country.trim().uppercase()
-    if (code.isNotEmpty() && !Regex("[A-Z]{2}").matches(code)) return null
+    val code = countryCode(country) ?: return null
     val same = name.isNotEmpty() && old != null && old.kind == Kind.Proxy && old.value == value && old.user == name
     val secret = password.ifEmpty { if (same) old!!.password else "" }
     if (parseProxy(value, name, secret) == null) return null
@@ -52,13 +64,17 @@ internal fun proxyRoute(address: String, user: String, password: String, country
 /**
  * Jalur internet tiap akun, satu yang aktif pada satu waktu. WebView hanya mengenal satu proxy untuk seluruh
  * aplikasi, jadi berpindah jalur berarti menutup halaman akun lain lebih dulu.
- * Tanpa jalur khusus, perantara tidak pernah dinyalakan. Hanya dipakai dari utas utama, kecuali [allowed].
+ * Selama semua akun memakai internet biasa, perantara tidak pernah dinyalakan. Hanya dipakai dari utas utama, kecuali [allowed].
  */
 internal object Routes {
     // Halaman yang ditutup masih mengirim sinyal perpisahan. Selama jeda ini perantara menolaknya.
     private const val SETTLE = 4000L
+    /** Id jalur umum, yang diikuti akun tanpa jalur sendiri. */
+    const val GLOBAL = "global"
+    private val direct = RouteConfig(Kind.Direct)
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var app: Context
     private val lock = Mutex()
     private val main = Executor { Handler(Looper.getMainLooper()).post(it) }
     private val configs = mutableStateMapOf<String, RouteConfig>()
@@ -66,6 +82,8 @@ internal object Routes {
     private val profiles = mutableSetOf<String>()
     private var overridden = false
     private var dirty = false
+    /** Versi lama mewajibkan VPN tetapi tidak menyimpan berkasnya, jadi berkas perlu dipilih sekali lagi. */
+    private var fileMissing by mutableStateOf(false)
     @Volatile private var relay: Relay? = null
 
     /** `null` berarti semua jalur tertutup. */
@@ -78,21 +96,46 @@ internal object Routes {
     val supported get() = listOf(WebViewFeature.MULTI_PROFILE, WebViewFeature.PROXY_OVERRIDE,
         WebViewFeature.DOCUMENT_START_SCRIPT).all { WebViewFeature.isFeatureSupported(it) }
 
-    fun init(store: SharedPreferences) {
+    fun init(context: Context, store: SharedPreferences) {
         if (::prefs.isInitialized) return
         prefs = store
-        if (prefs.all.keys.none { it.startsWith("route-") }) active = RouteConfig()
+        app = context
+        fileMissing = prefs.getBoolean("vpn-required", false)
+        if (!fileMissing && prefs.all.keys.none { it.startsWith("route-") }) active = direct
     }
 
-    fun custom(id: String) = prefs.contains("route-$id")
+    private fun custom(id: String) = prefs.contains("route-$id")
 
     /** `null` berarti rusak atau belum dibaca. */
     fun config(id: String): RouteConfig? = if (custom(id)) configs[id] else RouteConfig()
 
-    fun label(id: String) = if (!custom(id)) "" else
-        configs[id]?.let { "Proxy ${it.country}".trim() } ?: "Jalur khusus"
+    fun effective(id: String): RouteConfig? = effectiveRoute(config(id), when {
+        custom(GLOBAL) -> configs[GLOBAL]
+        fileMissing -> null
+        else -> direct
+    })
 
-    fun allowed(id: String): Boolean = MuseVpn.allowed() && active.let { it != null && it == config(id) }
+    fun name(route: RouteConfig?) = when (route?.kind) {
+        null -> "Belum tersambung"
+        Kind.Inherit -> ""
+        Kind.Direct -> "Internet biasa"
+        else -> "${route.kind} ${route.country}".trim()
+    }
+
+    fun label(id: String) = if (custom(id)) configs[id]?.let(::name) ?: "Jalur khusus" else ""
+
+    fun allowed(id: String): Boolean = active.let {
+        it != null && it == effective(id) && (it.kind != Kind.WireGuard || MuseVpn.allowed())
+    }
+
+    /** Katalog dan pembaruan tidak memuat data akun, jadi hanya menunggu bila jalur umumnya WireGuard. */
+    val general: Boolean get() = effective(GLOBAL).let {
+        it != null && (it.kind != Kind.WireGuard || (active?.kind == Kind.WireGuard && MuseVpn.allowed()))
+    }
+
+    /** `true` bila jalur ini perlu izin VPN yang belum diberikan atau sudah diambil aplikasi lain. */
+    fun needsPermission(route: RouteConfig?) = route?.kind == Kind.WireGuard &&
+        runCatching { VpnService.prepare(app) != null }.getOrDefault(true)
 
     /** Untuk unduhan di luar WebView. `null` berarti tidak ada perantara. */
     fun proxy(): Proxy? = relay?.let { Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", it.port)) }
@@ -115,24 +158,31 @@ internal object Routes {
         if (allowed(id)) return null
         return lock.withLock {
             load()
-            val target = config(id) ?: return "Pengaturan jalur akun ini tidak terbaca. Atur ulang jalurnya."
-            if (!MuseVpn.allowed()) return "Sambungkan VPN untuk membuka Muse."
-            if (target == active) return null
+            val target = effective(id) ?: return if (fileMissing && config(id)?.kind == Kind.Inherit)
+                "Pilih berkas WireGuard sekali lagi. Setelah itu berkasnya tersimpan terenkripsi di HP ini."
+                else "Pengaturan jalur ini tidak terbaca. Atur ulang jalurnya."
+            if (allowed(id)) return null
             if (sessions.any { it.sending }) return "Tunggu pesan selesai dikirim."
-            if (relay == null && target.kind == Kind.Inherit) {
+            if (relay == null && target.kind == Kind.Direct && MuseVpn.network == null) {
                 active = target
                 return null
             }
-            if (!supported) return "Perbarui Android System WebView untuk memakai jalur ini."
-            try { switch(target) } finally { revision++ }
+            // Tanpa fitur WebView ini, hanya satu jalur WireGuard atau internet biasa untuk semua akun yang aman.
+            if (!supported && (target.kind == Kind.Proxy || configs.keys.any { it != GLOBAL }))
+                return "Perbarui Android System WebView untuk memakai jalur ini."
+            if (needsPermission(target)) return "Izin VPN belum diberikan atau sedang dipakai aplikasi VPN lain."
+            try { switch(target) } finally {
+                revision++
+                if (active == null) withContext(NonCancellable) { MuseVpn.down() }
+            }
         }
     }
 
     private suspend fun switch(target: RouteConfig): String? {
         active = null
-        val relay = relay ?: withContext(Dispatchers.IO) { Relay() }.also { relay = it }
-        relay.block()
-        if (!overridden) {
+        val relay = if (supported) relay ?: withContext(Dispatchers.IO) { Relay() }.also { relay = it } else null
+        relay?.block()
+        if (relay != null && !overridden) {
             suspendCancellableCoroutine<Unit> { c ->
                 ProxyController.getInstance().setProxyOverride(
                     ProxyConfig.Builder().addProxyRule("127.0.0.1:${relay.port}").build(), main) { if (c.isActive) c.resume(Unit) }
@@ -140,19 +190,22 @@ internal object Routes {
             overridden = true
         }
         workers(null)
-        sessions.filter { config(it.profile) != target }.forEach { it.retire() }
+        sessions.filter { effective(it.profile) != target }.forEach { it.retire() }
         if (dirty) {
             delay(SETTLE)
             dirty = false
         }
+        if (!MuseVpn.down() || !MuseVpn.release()) return "VPN gagal dihentikan. Tutup aplikasi dan periksa VPN di Android."
         val upstream = when (target.kind) {
-            Kind.Inherit -> Upstream.Direct()
+            Kind.Direct -> Upstream.Direct()
             Kind.Proxy -> parseProxy(target.value, target.user, target.password)
-            else -> null
-        } ?: return "Jalur ini belum didukung. Atur ulang jalurnya."
-        if (target.kind != Kind.Inherit) exitProblem(exit(upstream), target.country)?.let { return it }
-        if (!MuseVpn.allowed()) return "Sambungkan VPN untuk membuka Muse."
-        relay.open(upstream)
+            // Soket terikat ke jaringan VPN, jadi tidak bisa beralih ke internet biasa saat tunnel mati.
+            Kind.WireGuard -> MuseVpn.up(target.value)?.let { Upstream.Direct(it.socketFactory, it::getAllByName) }
+            Kind.Inherit -> null
+        } ?: return exitProblem(null, "")
+        if (target.kind != Kind.Direct) exitProblem(exit(upstream), target.country)?.let { return it }
+        if (target.kind == Kind.WireGuard && !MuseVpn.allowed()) return exitProblem(null, "")
+        relay?.open(upstream)
         dirty = true
         workers(target)
         active = target
@@ -165,7 +218,7 @@ internal object Routes {
         for (id in profiles) {
             val name = if (id == "default") Profile.DEFAULT_PROFILE_NAME else id
             ProfileStore.getInstance().getProfile(name)?.serviceWorkerController?.serviceWorkerWebSettings
-                ?.blockNetworkLoads = open == null || config(id) != open
+                ?.blockNetworkLoads = open == null || effective(id) != open
         }
     }
 
@@ -191,30 +244,37 @@ internal object Routes {
         }
     }
 
-    /** Menyimpan jalur. Halaman akun ini ditutup lebih dulu, selagi jalur lamanya masih terbuka. */
+    /** Menyimpan jalur. Halaman yang memakainya ditutup lebih dulu, selagi jalur lamanya masih terbuka. */
     suspend fun save(id: String, route: RouteConfig): String? = lock.withLock {
         load()
-        if (config(id) == route) return null
-        val mine = sessions.filter { it.profile == id }
+        val asked = id == GLOBAL && fileMissing
+        if (config(id) == route && !asked) return null
+        val mine = sessions.filter { it.profile == id || (id == GLOBAL && config(it.profile)?.kind == Kind.Inherit) }
         if (mine.any { it.sending }) return "Tunggu pesan selesai dikirim."
         mine.forEach { it.retire() }
         revision++
         if (!withContext(Dispatchers.IO) { prefs.saveRoute(id, route) }) return "Jalur belum tersimpan. Coba lagi."
         if (route.kind == Kind.Inherit) configs.remove(id) else configs[id] = route
+        if (asked) {
+            prefs.edit().remove("vpn-required").apply()
+            fileMissing = false
+        }
         workers(active)
         null
     }
 
-    /** Menutup semua jalur, misalnya saat VPN putus. */
+    /** Menutup semua jalur dan halamannya, misalnya saat VPN putus. */
     fun close() {
-        val relay = relay ?: return
         active = null
-        relay.block()
+        relay?.block()
+        sessions.forEach { it.retire() }
+        revision++
+        MuseVpn.drop()
     }
 
     /** Dipanggil sebelum akun dihapus. */
     fun forget(id: String) {
-        if (custom(id) && active == config(id)) close()
+        if (custom(id) && active == config(id) && active != direct) close()
         configs.remove(id)
     }
 }

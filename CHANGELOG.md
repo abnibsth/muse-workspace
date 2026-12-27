@@ -6,6 +6,7 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 - Android: grup kini bisa dihapus lewat **Grup → Atur → Hapus grup**. Akun anggota dan percakapan di Muse tidak ikut terhapus.
 - Android: tiap akun bisa punya proxy sendiri (SOCKS5 atau HTTP, dengan username dan password) lewat **⋮ → Atur jalur**. Hanya satu jalur aktif pada satu waktu. Bila proxy mati atau negaranya tidak sesuai, Muse tidak dibuka. Panggilan suara dan video tidak berfungsi lewat proxy. Belum terbukti bebas kebocoran DNS.
+- Android: WireGuard kini bisa dipakai per akun, dan **Setelan → Jalur umum** menerima WireGuard atau proxy untuk semua akun lain. Berkasnya disimpan terenkripsi di HP, jadi jalur tersambung lagi sendiri saat akun dibuka. Pengguna VPN dari versi lama perlu memilih berkasnya sekali lagi.
 
 ## Android 0.1.0-beta11 - 2026-12-23
 

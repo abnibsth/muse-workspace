@@ -94,9 +94,9 @@ internal fun UpdateSettings() {
     var checking by remember { mutableStateOf(false) }
     var showingNotes by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(retry, MuseVpn.blocked) {
+    LaunchedEffect(retry, Routes.general) {
         available = null
-        if (!MuseVpn.allowed()) {
+        if (!Routes.general) {
             status = "Sambungkan VPN untuk memeriksa pembaruan."
             return@LaunchedEffect
         }
@@ -144,6 +144,6 @@ internal fun UpdateSettings() {
             }
         }) { Text("Unduh pembaruan") }
     } else {
-        OutlinedButton({ retry++ }, enabled = !checking && !MuseVpn.blocked) { Text("Periksa pembaruan") }
+        OutlinedButton({ retry++ }, enabled = !checking && Routes.general) { Text("Periksa pembaruan") }
     }
 }

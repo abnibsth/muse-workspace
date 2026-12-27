@@ -86,9 +86,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     var failed by remember { mutableIntStateOf(0) }
     var routing by remember { mutableStateOf<Account?>(null) }
     routing?.let { a -> RouteDialog(a.id, a.name) { routing = null; revision++ } }
-    val blocked = MuseVpn.blocked
-    LaunchedEffect(blocked) { if (blocked) queue = emptyList() }
-    val updating = queue.firstOrNull()?.takeUnless { blocked }
+    val updating = queue.firstOrNull()
     if (updating != null) key(updating) {
         RefreshAccount(updating, prefs) { success ->
             if (!success) failed++
@@ -136,12 +134,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         alpha = enter.value
         translationY = (1f - enter.value) * 14.dp.toPx()
     }) {
-    if (blocked && tab in listOf(2, 4)) {
-        Column(Modifier.weight(1f).padding(20.dp)) {
-            Text("Sambungkan VPN untuk membuka Muse.", style = t.titleMedium)
-            TextButton({ showTab(5) }) { Text("Atur VPN") }
-        }
-    } else if (tab == 2) {
+    if (tab == 2) {
         Groups(prefs, connected, groupId, openGroup)
     } else if (tab == 3) {
         Skills(prefs)
@@ -151,7 +144,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Text("Pengaturan", Modifier.padding(6.dp, 4.dp, 6.dp, 14.dp), style = t.headlineSmall)
             Section("Tema", 0) { ThemePicker(prefs, dark) }
-            Section("VPN", 1) { VpnSettings() }
+            Section("Jalur umum", 1) { VpnSettings() }
             Section("Chat", 2) {
                 AutoPipSetting(prefs)
                 AutoApproveSetting(prefs)
@@ -167,7 +160,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Akun", style = t.headlineSmall)
             Text("  " + ids.size, Modifier.weight(1f), color = c.onSurfaceVariant)
-            if (!blocked && usable.isNotEmpty()) IconButton(onClick = {
+            if (usable.isNotEmpty()) IconButton(onClick = {
                 if (queue.isEmpty()) {
                     failed = 0
                     queue = usable.map { it.id }
@@ -176,7 +169,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 if (updating == null) Icon(Icons.Default.Refresh, "Perbarui semua kuota")
                 else Icon(Icons.Default.Close, "Hentikan pembaruan")
             }
-            if (multi || ids.isEmpty()) Button({ if (blocked) showTab(5) else add() }, shape = corners.small,
+            if (multi || ids.isEmpty()) Button(add, shape = corners.small,
                 contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Default.Add, null, Modifier.size(20.dp))
                 Text(" Tambah")
@@ -197,9 +190,6 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         val state = rememberLazyListState()
         val recent = prefs.getString("last", null)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(12.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (blocked) item {
-                TextButton({ showTab(5) }) { Text("VPN terputus · Atur koneksi", color = c.error) }
-            }
             if (ids.size > 1 || query.isNotEmpty() || filter != 0) item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     singleLine = true, shape = corners.medium,
@@ -241,7 +231,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     usable.forEach { a ->
-                        Column(Modifier.width(60.dp).clickable { if (blocked) showTab(5) else open(a.id) },
+                        Column(Modifier.width(60.dp).clickable { open(a.id) },
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(if (live[a.id]?.optBoolean("working") == true) Modifier.bob() else Modifier) {
                                 AccountAvatar(a, a.id in unread, 54.dp)
@@ -287,12 +277,12 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                     a = a, expanded = expanded == a.id, enabled = a in usable, updating = updating == a.id, accent = accent,
                     recent = recent == a.id, unread = a.id in unread,
                     expand = { expanded = if (expanded == a.id) null else a.id },
-                    open = { queue = emptyList(); if (blocked) showTab(5) else open(a.id) },
+                    open = { queue = emptyList(); open(a.id) },
                     save = { name, tags, pinned ->
                         prefs.edit().putString(a.id, name).putString("tags-"+a.id, tags)
                             .putBoolean("pin-"+a.id, pinned).apply()
                         revision++
-                    }, all = all, canDelete = updating == null, canRefresh = !blocked && a in usable && updating == null,
+                    }, all = all, canDelete = updating == null, canRefresh = a in usable && updating == null,
                     refresh = { failed = 0; queue = listOf(a.id) },
                     route = { queue = emptyList(); routing = a }, routeLabel = Routes.label(a.id),
                     affected = { prefs.affectedGroups(a.id) },
@@ -309,17 +299,18 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            if (best != null && usable.size > 1) OutlinedButton({ queue = emptyList(); if (blocked) showTab(5) else open(best.id) },
+            if (best != null && usable.size > 1) OutlinedButton({ queue = emptyList(); open(best.id) },
                 Modifier.weight(1f, fill = false), enabled = updating == null,
                 shape = corners.small, border = BorderStroke(1.dp, c.outlineVariant)) {
                 Text("ϟ  ", color = accent, style = t.titleLarge)
                 Text("Akun terbaik", color = c.onSurface)
             } else Spacer(Modifier.weight(1f))
             TextButton({ showTab(5) }) {
-                val lit = if (blocked) c.error else if (MuseVpn.active) c.primary else c.onSurfaceVariant
+                val route = Routes.active
+                val lit = if (route == null || route.kind == Kind.Direct) c.onSurfaceVariant else c.primary
                 Box(Modifier.size(8.dp).background(lit, CircleShape))
                 Spacer(Modifier.width(6.dp))
-                Text(if (MuseVpn.active || blocked) MuseVpn.label else "Tanpa VPN", color = lit)
+                Text(if (route?.kind == Kind.Direct) "Tanpa VPN" else Routes.name(route), color = lit)
             }
         }
     }
@@ -335,7 +326,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 Column(Modifier.weight(1f).height(56.dp).clip(corners.medium).clickable(enabled = i != 1 || chatTarget != null) {
                     if (i == 1 && chatTarget != null) {
                         queue = emptyList()
-                        if (blocked) showTab(5) else open(chatTarget.id)
+                        open(chatTarget.id)
                     } else {
                         queue = emptyList()
                         showTab(i)

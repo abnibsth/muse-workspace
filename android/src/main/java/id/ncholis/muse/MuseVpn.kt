@@ -1,18 +1,19 @@
 package id.ncholis.muse
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.net.*
-import androidx.compose.runtime.*
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.backend.Tunnel.State
 import com.wireguard.config.Config
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
-internal fun parseTunnel(input: InputStream, app: String): Config {
+/** Isi berkas WireGuard, paling besar 64 KB. */
+internal fun readTunnel(input: InputStream): String {
     val bytes = ByteArrayOutputStream()
     val buffer = ByteArray(4096)
     while (true) {
@@ -21,7 +22,10 @@ internal fun parseTunnel(input: InputStream, app: String): Config {
         require(n > 0 && bytes.size() + n <= 65536)
         bytes.write(buffer, 0, n)
     }
-    val source = bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+    return bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+}
+
+internal fun parseTunnel(source: String, app: String): Config {
     val lines = source.lineSequence().map { it.substringBefore('#').trim() }
         .filter { it.isNotEmpty() }.toList()
     require(lines.count { it.equals("[Interface]", true) } == 1)
@@ -43,136 +47,107 @@ internal fun parseTunnel(input: InputStream, app: String): Config {
     return config
 }
 
+/** Tunnel WireGuard untuk aplikasi ini saja. Hanya dinyalakan dan dimatikan oleh [Routes]. */
 internal object MuseVpn : Tunnel {
-    private lateinit var prefs: SharedPreferences
     private lateinit var cm: ConnectivityManager
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val backend by lazy { GoBackend(app) }
+    private val lock = Mutex()
     private var monitor: Job? = null
-    private var bound: Network? = null
-    private var stopped = true
-    private var required by mutableStateOf(false)
-    var active by mutableStateOf(false)
+    private var used = false
+    @Volatile private var up = false
+    /** Jaringan yang mengikat aplikasi. Tetap terikat setelah putus, sampai [release]. */
+    @Volatile var network: Network? = null
         private set
-    var busy by mutableStateOf(false)
-        private set
-    var message by mutableStateOf("")
-        private set
-    val blocked get() = busy || (required && !active)
-    val label get() = when {
-        busy -> "Memeriksa VPN…"
-        active -> "VPN aktif"
-        required -> "VPN terputus"
-        else -> "Atur VPN"
-    }
 
-    fun init(context: Context, store: SharedPreferences) {
+    fun init(context: Context) {
         if (::app.isInitialized) return
         app = context
-        prefs = store
-        required = prefs.getBoolean("vpn-required", false)
         cm = app.getSystemService(ConnectivityManager::class.java)
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                scope.launch { if (active && !allowed()) stop() }
+                scope.launch { if (up && !allowed()) lost() }
             }
             override fun onLost(network: Network) {
-                scope.launch { if (network == bound && active) stop() }
+                scope.launch { if (up && network == this@MuseVpn.network) lost() }
             }
         })
     }
 
     override fun getName() = "Muse"
     override fun onStateChange(newState: State) {
-        if (newState == State.DOWN) scope.launch { if (active) stop() }
+        if (newState == State.DOWN) scope.launch { if (up) lost() }
     }
 
     private fun vpn(): Network? = cm.activeNetwork?.takeIf {
         cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 
-    fun allowed(): Boolean = !blocked && (!required || (bound != null && bound == vpn() &&
-        cm.boundNetworkForProcess == bound))
+    fun allowed(): Boolean = up && network.let { it != null && it == vpn() && cm.boundNetworkForProcess == it }
 
-    fun downloadNetwork(): Network? {
-        check(allowed()) { "Sambungkan VPN untuk mengunduh." }
-        return bound
+    private fun lost() {
+        up = false
+        Routes.close()
     }
 
-    fun start(config: Config) {
-        if (busy || active) return
-        required = true
-        busy = true
-        message = "Menunggu respons server WireGuard…"
-        scope.launch {
-            try {
-                check(withContext(Dispatchers.IO) { prefs.edit().putBoolean("vpn-required", true).commit() })
-                if (bound != null) {
-                    check(cm.bindProcessToNetwork(null))
-                    bound = null
-                }
-                val previous = vpn()
-                stopped = false
-                check(withContext(Dispatchers.IO) { backend.setState(this@MuseVpn, State.UP, config) } == State.UP)
-                val network = withTimeout(10000) {
-                    while (vpn()?.takeUnless { it == previous } == null) delay(150)
-                    checkNotNull(vpn()).also { check(it != previous) }
-                }
-                check(cm.bindProcessToNetwork(network))
-                bound = network
-                val peer = config.peers.single().publicKey
-                fun handshake() = backend.getStatistics(this@MuseVpn).peer(peer)?.latestHandshakeEpochMillis() ?: 0L
-                withTimeout(20000) {
-                    withContext(Dispatchers.IO) {
-                        network.getAllByName("muse.ai")
-                        while (handshake() <= 0) delay(300)
-                    }
-                }
-                check(network == vpn() && backend.getState(this@MuseVpn) == State.UP)
-                active = true
-                busy = false
-                message = "WireGuard tersambung khusus Muse Workspace."
-                monitor = scope.launch {
-                    while (active) {
-                        delay(2000)
-                        val last = runCatching { withContext(Dispatchers.IO) { handshake() } }.getOrDefault(0L)
-                        if (!allowed() || last <= 0 || System.currentTimeMillis() - last > 180000) {
-                            stop()
-                            break
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                stop()
-            } catch (_: LinkageError) {
-                stop()
+    /** Menyalakan tunnel dan mengikat aplikasi ke jaringannya. `null` berarti gagal dan sudah dimatikan lagi. */
+    suspend fun up(source: String): Network? = lock.withLock {
+        try {
+            val config = parseTunnel(source, app.packageName)
+            val previous = vpn()
+            used = true
+            check(withContext(Dispatchers.IO) { backend.setState(this@MuseVpn, State.UP, config) } == State.UP)
+            val found = withTimeout(10000) {
+                while (vpn()?.takeUnless { it == previous } == null) delay(150)
+                checkNotNull(vpn()).also { check(it != previous) }
             }
+            check(cm.bindProcessToNetwork(found))
+            network = found
+            val peer = config.peers.single().publicKey
+            fun handshake() = backend.getStatistics(this@MuseVpn).peer(peer)?.latestHandshakeEpochMillis() ?: 0L
+            withTimeout(20000) {
+                withContext(Dispatchers.IO) {
+                    found.getAllByName("muse.ai")
+                    while (handshake() <= 0) delay(300)
+                }
+            }
+            check(found == vpn() && backend.getState(this@MuseVpn) == State.UP)
+            up = true
+            monitor = scope.launch {
+                while (up) {
+                    delay(2000)
+                    val last = runCatching { withContext(Dispatchers.IO) { handshake() } }.getOrDefault(0L)
+                    if (up && (!allowed() || last <= 0 || System.currentTimeMillis() - last > 180000)) lost()
+                }
+            }
+            found
+        } catch (e: Exception) {
+            stop()
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
+            null
+        } catch (_: LinkageError) {
+            stop()
+            null
         }
     }
 
-    fun stop() {
-        busy = true
-        active = false
+    suspend fun down(): Boolean = lock.withLock { stop() }
+
+    private suspend fun stop(): Boolean = withContext(NonCancellable) {
+        up = false
         monitor?.cancel()
-        scope.launch {
-            val down = runCatching {
-                withContext(Dispatchers.IO) { backend.setState(this@MuseVpn, State.DOWN, null) }
-            }.getOrNull() == State.DOWN
-            // Tetap terikat ke jaringan yang putus sampai pengguna memilih jalur baru.
-            stopped = down
-            message = if (down) "Akses Muse dijeda. Sambungkan ulang atau nonaktifkan kewajiban VPN."
-                else "VPN gagal dihentikan. Tutup aplikasi dan periksa VPN di Android."
-            busy = false
-        }
+        !used || runCatching {
+            withContext(Dispatchers.IO) { backend.setState(this@MuseVpn, State.DOWN, null) }
+        }.getOrNull() == State.DOWN
     }
 
-    fun disable() {
-        if (busy || active || !stopped) return
-        if (bound != null && !cm.bindProcessToNetwork(null)) return
-        bound = null
-        prefs.edit().putBoolean("vpn-required", false).apply()
-        required = false
-        message = ""
+    fun drop() { scope.launch { down() } }
+
+    /** Melepas ikatan ke jaringan lama. Panggil hanya setelah semua halaman ditutup. */
+    fun release(): Boolean {
+        if (network != null && !cm.bindProcessToNetwork(null)) return false
+        network = null
+        return true
     }
 }

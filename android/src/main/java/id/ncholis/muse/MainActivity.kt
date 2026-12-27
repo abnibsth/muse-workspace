@@ -98,8 +98,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
         prefs.cleanRemovedProfiles()
-        MuseVpn.init(applicationContext, prefs)
-        Routes.init(prefs)
+        MuseVpn.init(applicationContext)
+        Routes.init(applicationContext, prefs)
         palette = prefs.getString("palette", "").orEmpty()
         darkMode = prefs.getBoolean("dark", true)
         setContent {
@@ -154,8 +154,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     val activity = context as MainActivity
     val peers = activity.peers
     val holder = rememberSaveableStateHolder()
-    val blocked = MuseVpn.blocked
-    val visibleAccount = rememberUpdatedState(active.takeIf { resumed && !blocked })
+    val visibleAccount = rememberUpdatedState(active.takeIf { resumed })
     fun open(id: String) {
         if (Routes.allowed(id)) {
             val chat = chats[id]?.takeUnless { it.session.retired } ?: AccountChat(context, prefs, id)
@@ -165,7 +164,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         prefs.edit().putString("last", id).apply()
         active = id
     }
-    LaunchedEffect(target, blocked) {
+    LaunchedEffect(target) {
         if (target == null) return@LaunchedEffect
         if (target.startsWith("peers/") && target.removePrefix("peers/") in ids) {
             activity.peerMenu = PeerMenu(target.removePrefix("peers/"))
@@ -175,11 +174,6 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         val group = target.startsWith("group-") && prefs.contains(target)
         val account = target in ids && (multi || target == "default")
         if (group || account) {
-            if (blocked) {
-                active = null
-                tab = 5
-                return@LaunchedEffect
-            }
             adding = false
             if (group) {
                 active = null
@@ -191,24 +185,19 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     }
     LaunchedEffect(Unit) { Routes.load() }
     LaunchedEffect(Routes.revision) { chats = chats.filterValues { !it.session.retired } }
-    LaunchedEffect(blocked, ids) {
-        if (blocked) Routes.close()
+    LaunchedEffect(ids) {
         peers.keys.toList().filterNot { it in ids }.forEach { peers.remove(it) }
-        chats = if (blocked) emptyMap() else chats.filterKeys { it in ids }
-        if (blocked && active != null) {
-            active = null
-            tab = 5
-        }
+        chats = chats.filterKeys { it in ids }
     }
     val current = active
-    if (!blocked) activity.groupVisit?.let { request ->
+    activity.groupVisit?.let { request ->
         LaunchedEffect(request) {
             activity.groupVisit = null
             visit = request
             open(request.account)
         }
     }
-    if (!blocked) activity.peerMenu?.let { menu ->
+    activity.peerMenu?.let { menu ->
         val choices = ids.filter { (multi || it == "default") && (menu.members == null || it in menu.members) }
         PeerDialog(menu, choices.map { prefs.account(it) }, peers, { activity.peerMenu = null }) {
             activity.peerMenu = null
@@ -216,7 +205,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
             open(it.account)
         }
     }
-    if (!blocked) chats.forEach { (id, chat) -> key(id) {
+    chats.forEach { (id, chat) -> key(id) {
         // WebView dibuang hanya saat akunnya keluar dari daftar chat.
         DisposableEffect(chat) {
             onDispose {
@@ -242,8 +231,8 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         }
         if (id != current) Box(Modifier.size(1.dp)) { HostedPage(chat.session, false) }
     } }
-    SideEffect { chatOpen = current != null && !blocked }
-    if (current != null && !blocked) {
+    SideEffect { chatOpen = current != null }
+    if (current != null) {
         val chat = chats[current]?.takeUnless { it.session.retired }
         if (!Routes.allowed(current)) RouteGate(current, prefs.getString(current, "Muse").orEmpty(), { active = null }) {}
         else if (chat == null) LaunchedEffect(current) { open(current) }
@@ -406,7 +395,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                     session.sending -> "Memproses…"
                     session.loading -> "Menghubungkan…"
                     session.needsLogin -> "Masuk ke Muse"
-                    session.status == "Terhubung" -> quota + (if (MuseVpn.active) " · VPN" else "") + Routes.label(id).let { if (it.isEmpty()) "" else " · $it" }
+                    session.status == "Terhubung" -> quota + Routes.active.let { if (it == null || it.kind == Kind.Direct) "" else " · ${Routes.name(it)}" }
                     else -> session.status
                 }, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
@@ -463,7 +452,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         color = colors.onSurfaceVariant, style = type.bodySmall)
-    if (!videoVpnNoticeDismissed && !session.loading && !session.needsLogin && !MuseVpn.active && !Routes.custom(id)) {
+    if (!videoVpnNoticeDismissed && !session.loading && !session.needsLogin && Routes.active?.kind == Kind.Direct) {
         Surface(color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Pembuatan video di Muse perlu VPN. Gunakan VPN Muse Workspace atau VPN lain yang mencakup aplikasi ini.",

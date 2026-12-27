@@ -100,7 +100,7 @@ internal class PageMedia(private val session: Session) {
 }
 
 private suspend fun copyMediaUrl(url: URI, userAgent: String?, cookies: CookieManager, output: OutputStream, session: Session): Pair<String?, String> {
-    val network = MuseVpn.downloadNetwork()
+    val network = MuseVpn.network
     return withContext(Dispatchers.IO) {
         var source = url
         repeat(6) {

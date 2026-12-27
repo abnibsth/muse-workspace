@@ -59,8 +59,8 @@ fun Products() {
     var handledRetry by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    LaunchedEffect(retry, MuseVpn.blocked) {
-        if (!MuseVpn.allowed()) {
+    LaunchedEffect(retry, Routes.general) {
+        if (!Routes.general) {
             status = "Sambungkan VPN untuk memperbarui katalog."
             return@LaunchedEffect
         }
@@ -118,7 +118,7 @@ fun Products() {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Produk premium", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton({ retry++ }, enabled = !refreshing && !MuseVpn.blocked) {
+                OutlinedButton({ retry++ }, enabled = !refreshing && Routes.general) {
                     Text(if (refreshing) "Memperbarui…" else "Perbarui katalog")
                 }
             }
