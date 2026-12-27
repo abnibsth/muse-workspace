@@ -115,9 +115,9 @@ The full list is in [CHANGELOG.md](CHANGELOG.md) (Indonesian).
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
-| Muse-only WireGuard | Yes | Experimental, one route for all accounts |
-| Proxy and per-account VPN selection | Yes | Not yet available |
-| VPN destination-country check | Yes | Not yet available |
+| Muse-only WireGuard | Yes | Experimental |
+| Proxy and per-account VPN selection | Yes | From beta12, one active route at a time |
+| VPN destination-country check | Yes | From beta12 |
 | Encrypted backup | Accounts, login sessions, skills, and prompts | Account names, tags, pins, groups, skills, and prompts |
 | Restore login sessions from a backup | Yes | — Sign in again after restoring |
 
@@ -243,13 +243,25 @@ To attach a photo or document, tap **+** next to the message field, then **Choos
 
 Text-mode drafts are stored temporarily in memory. A draft can be lost when the app process stops or the loaded history changes. If sending is uncertain, check the Muse page before sending again.
 
-### Muse-only VPN on Android
+### VPN and proxy on Android
 
-1. Prepare a phone-specific WireGuard `.conf` file from a trusted provider. Use one peer, an Endpoint, DNS, and a full IPv4 route. If you use IPv6 addresses or DNS, include a full IPv6 route. Files with a specific app list are not supported.
-2. Tap **Accounts → Set up VPN → Choose WireGuard file**. Review the confirmation, then approve the Android request. Another VPN on the phone may disconnect. Only the Muse Workspace app goes through this route. External browsers do not.
-3. Wait for **VPN active**. The app checks the VPN network, Muse name resolution, and the WireGuard response. If it fails or the connection drops, access to accounts, groups, and tasks is paused. Choose the file again to reconnect. To exit, tap **Disconnect and pause Muse**, then **Use regular network** and confirm.
+From beta12, each account can use WireGuard, a proxy, or the regular internet. Accounts without their own setting follow the **jalur umum** (shared route). This feature is still experimental.
 
-The configuration is only used in memory and is not included in backups. After the process stops, choose the file again before continuing. The WireGuard connection was successfully tested on one phone. This mode is still experimental. All accounts use one route. Proxy, per-account route selection, and country verification as on Windows are not yet available on Android.
+1. For one account, choose **⋮ → Atur jalur** (Set route) on its card. For all other accounts, open **Setelan → Atur jalur umum** (Settings → Set shared route).
+2. Choose the route type:
+   - **WireGuard:** choose a phone-specific `.conf` file from a trusted provider. Use one peer, an Endpoint, DNS, and a full IPv4 route. If you use IPv6 addresses or DNS, include a full IPv6 route. Files with a specific app list are not supported.
+   - **Proxy:** enter an address such as `socks5://host:port` or `http://host:port`. The username and password have their own fields. Tap **Uji jalur** (Test route) to see its IP and country.
+3. Enter a country code such as `SG` if Muse may only open from that country. This field is optional.
+4. Save. For WireGuard, approve the Android VPN request. The route connects by itself when you open the account, even after the app was closed.
+
+Good to know:
+
+- **One active route at a time.** Opening an account on another route disconnects the previous one and closes the chats that used it. Switching takes a few seconds.
+- **Failure means closed.** If a route is down or its country does not match, Muse does not open over the regular internet.
+- **Groups use the leader's route.** Members on another route are marked **Jalur berbeda** (different route) and are not opened in the group.
+- **A proxy turns WebRTC off** so your real IP does not leak, so Muse voice and video calls do not work. DNS leaks through a proxy have not been ruled out. Use WireGuard if that matters to you.
+- **Only Muse Workspace uses the route.** Browsers and other apps do not. Another VPN on the phone may disconnect while WireGuard is in use.
+- Files and passwords are stored encrypted on the phone and are not included in backups. If you used the VPN in an older version, choose the file one more time.
 
 ### Skills and prompts on Android
 

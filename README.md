@@ -115,9 +115,9 @@ Daftar lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
-| WireGuard khusus Muse | Ya | Eksperimental, satu jalur untuk semua akun |
-| Proxy dan pilihan VPN per akun | Ya | Belum ada |
-| Pemeriksaan negara tujuan VPN | Ya | Belum ada |
+| WireGuard khusus Muse | Ya | Eksperimental |
+| Proxy dan pilihan VPN per akun | Ya | Mulai beta12, satu jalur aktif pada satu waktu |
+| Pemeriksaan negara tujuan VPN | Ya | Mulai beta12 |
 | Cadangan terenkripsi | Akun, sesi login, skill, dan prompt | Nama akun, tag, sematan, grup, skill, dan prompt |
 | Pemulihan sesi login dari cadangan | Ya | — Masuk kembali setelah pemulihan |
 
@@ -243,13 +243,25 @@ Untuk melampirkan foto atau dokumen, ketuk **+** di samping kolom pesan, lalu **
 
 Draf mode teks tersimpan sementara di memori. Draf bisa hilang ketika proses aplikasi berhenti atau riwayat yang dimuat berubah. Jika pengiriman belum pasti, cek halaman Muse sebelum mengirim ulang.
 
-### VPN khusus Muse di Android
+### VPN dan proxy di Android
 
-1. Siapkan berkas WireGuard `.conf` khusus HP dari penyedia tepercaya. Gunakan satu peer, Endpoint, DNS dan rute penuh IPv4. Jika memakai alamat atau DNS IPv6, sertakan rute penuh IPv6. Berkas dengan daftar aplikasi khusus tidak didukung.
-2. Ketuk **Akun → Atur VPN → Pilih berkas WireGuard**. Tinjau konfirmasi, lalu setujui permintaan Android. VPN lain di HP bisa terputus. Hanya aplikasi Muse Workspace yang masuk ke jalur ini. Browser eksternal tidak ikut.
-3. Tunggu **VPN aktif**. Aplikasi memeriksa jaringan VPN, resolusi nama Muse dan respons WireGuard. Jika gagal atau koneksi terputus, akses akun, grup dan tugas dijeda. Pilih ulang berkas untuk menyambungkan kembali. Untuk keluar, ketuk **Putuskan dan jeda Muse**, lalu **Gunakan jaringan biasa** dan konfirmasi.
+Mulai beta12, tiap akun bisa memakai WireGuard, proxy, atau internet biasa. Akun tanpa pengaturan sendiri mengikuti **jalur umum**. Fitur ini masih eksperimental.
 
-Konfigurasi hanya dipakai di memori dan tidak disertakan dalam cadangan. Setelah proses berhenti, pilih kembali berkas sebelum melanjutkan. Koneksi WireGuard berhasil diuji pada satu HP. Mode ini masih eksperimental. Semua akun memakai satu jalur. Proxy, pilihan jalur per akun dan verifikasi negara seperti di Windows belum tersedia di Android.
+1. Untuk satu akun, pilih **⋮ → Atur jalur** di kartunya. Untuk semua akun lain, buka **Setelan → Atur jalur umum**.
+2. Pilih jenis jalurnya:
+   - **WireGuard:** pilih berkas `.conf` khusus HP dari penyedia tepercaya. Gunakan satu peer, Endpoint, DNS, dan rute penuh IPv4. Jika memakai alamat atau DNS IPv6, sertakan rute penuh IPv6. Berkas dengan daftar aplikasi khusus tidak didukung.
+   - **Proxy:** isi alamat seperti `socks5://host:port` atau `http://host:port`. Username dan password diisi terpisah. Ketuk **Uji jalur** untuk melihat IP dan negaranya.
+3. Isi kode negara, misalnya `SG`, bila Muse hanya boleh dibuka dari negara itu. Kolom ini opsional.
+4. Simpan. Untuk WireGuard, setujui permintaan VPN dari Android. Jalur tersambung sendiri saat akun dibuka, juga setelah aplikasi ditutup.
+
+Yang perlu diketahui:
+
+- **Satu jalur aktif pada satu waktu.** Membuka akun dengan jalur lain memutus jalur sebelumnya dan menutup chat yang memakainya. Perpindahannya memakan beberapa detik.
+- **Gagal berarti tertutup.** Bila jalur mati atau negaranya berbeda, Muse tidak dibuka lewat internet biasa.
+- **Grup memakai jalur ketua.** Anggota dengan jalur lain ditandai **Jalur berbeda** dan tidak dibuka di grup.
+- **Proxy mematikan WebRTC** supaya IP asli tidak bocor, jadi panggilan suara dan video Muse tidak berfungsi. Kebocoran DNS lewat proxy belum terbukti tertutup. Pakai WireGuard bila itu penting.
+- **Hanya Muse Workspace yang memakai jalur ini.** Browser dan aplikasi lain tidak ikut. VPN lain di HP bisa terputus saat WireGuard dipakai.
+- Berkas dan password disimpan terenkripsi di HP dan tidak disertakan dalam cadangan. Jika sebelumnya memakai VPN di versi lama, pilih berkasnya sekali lagi.
 
 ### Skills dan prompt di Android
 
