@@ -45,11 +45,16 @@ fun HostedPage(session: Session, visible: Boolean, modifier: Modifier = Modifier
 fun ColumnScope.Tasks(accounts: List<Account>, open: (String) -> Unit) {
     val context = LocalContext.current
     val results = remember { mutableStateMapOf<String, List<Scheduled>?>() }
-    var queue by remember { mutableStateOf(accounts) }
+    var unreachable by remember { mutableStateOf(emptySet<Account>()) }
+    fun ordered() = byRoute(accounts, Routes.active) { Routes.effective(it.id) }
+    var queue by remember { mutableStateOf(ordered()) }
     val current = queue.firstOrNull()
     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Tugas", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-        TextButton({ queue = if (current == null) accounts else emptyList() }, enabled = accounts.isNotEmpty()) {
+        TextButton({
+            unreachable = emptySet()
+            queue = if (current == null) ordered() else emptyList()
+        }, enabled = accounts.isNotEmpty()) {
             Text(if (current == null) "Perbarui" else "Hentikan")
         }
     }
@@ -58,8 +63,10 @@ fun ColumnScope.Tasks(accounts: List<Account>, open: (String) -> Unit) {
         if (current != null) key(current.id) {
             if (!Routes.allowed(current.id)) LaunchedEffect(Unit) {
                 if (Routes.use(current.id) != null) {
-                    results[current.id] = null
-                    queue = queue.drop(1)
+                    // Akun lain di jalur yang sama akan gagal juga, jadi tidak ditunggu satu per satu.
+                    val dead = Routes.effective(current.id).let { route -> queue.filter { Routes.effective(it.id) == route } }
+                    unreachable = unreachable + dead
+                    queue = queue - dead.toSet()
                 }
             } else {
                 val session = remember { Session(context, current.id) {} }
@@ -98,6 +105,7 @@ fun ColumnScope.Tasks(accounts: List<Account>, open: (String) -> Unit) {
                 Text(a.name + ": " + when {
                     current == a -> "membaca jadwal…"
                     a in queue -> "menunggu giliran…"
+                    a in unreachable -> "jalurnya tidak tersambung."
                     !results.containsKey(a.id) -> "belum diperiksa."
                     found == null -> "jadwal belum terbaca. Periksa halaman Muse."
                     found.isEmpty() -> "tidak ada tugas terjadwal."

@@ -99,9 +99,7 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
             // Anggota beda jalur tidak dibuka lewat jalur ketua, karena itu membocorkan hubungan antarakun.
             if (leader != null) RouteGate(leader.id, leader.name, { open(null) }) {
                 val (here, apart) = accounts.filter { it.id in current.members }.partition { Routes.allowed(it.id) }
-                if (apart.isNotEmpty()) Text("Jalur berbeda, tidak dibuka di sini: ${apart.joinToString { it.name }}.",
-                    Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-                GroupChat(current, leader, here) { open(null) }
+                GroupChat(current, leader, here, apart) { open(null) }
             }
             else {
                 TextButton({ open(null) }) { Text("Semua grup") }
@@ -201,7 +199,7 @@ private fun cards(account: Account, found: JSONObject): List<MuseCard> {
 
 /** Semua anggota sekaligus: status dan balasan terakhirnya. Ketuk untuk membuka halamannya. */
 @Composable
-private fun MemberList(members: List<Pair<Account, Session>>, open: (String) -> Unit) {
+private fun MemberList(members: List<Pair<Account, Session>>, apart: List<Account>, open: (String) -> Unit) {
     val seen = remember { mutableStateMapOf<String, JSONObject>() }
     LaunchedEffect(members) {
         while (true) {
@@ -233,6 +231,20 @@ private fun MemberList(members: List<Pair<Account, Session>>, open: (String) -> 
                 }
             }
         }
+        items(apart, key = { it.id }) { account ->
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    AccountAvatar(account)
+                    Column(Modifier.weight(1f)) {
+                        Text(account.name, style = MaterialTheme.typography.titleSmall)
+                        Text("Jalur berbeda", style = MaterialTheme.typography.labelMedium)
+                        Text("Tidak dibuka di sini supaya hubungan antarakun tidak terlihat. Buka dari tab Akun.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -250,7 +262,7 @@ internal fun mergePeerLogs(logs: Collection<List<PeerMessage>>): List<PeerMessag
 }
 
 @Composable
-private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<Account>, close: () -> Unit) {
+private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<Account>, apart: List<Account>, close: () -> Unit) {
     val context = LocalContext.current
     val host = context as MainActivity
     val scope = rememberCoroutineScope()
@@ -397,7 +409,7 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
         Text(leader.name, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box {
-            TextButton({ linkMenu = true }, enabled = !linking && others.isNotEmpty()) { Text("Hubungkan") }
+            TextButton({ linkMenu = true }, enabled = !linking && (others.isNotEmpty() || apart.isNotEmpty())) { Text("Hubungkan") }
             DropdownMenu(linkMenu, { linkMenu = false }) {
                 others.forEach { (account, member) ->
                     DropdownMenuItem({ Text(account.name) }, {
@@ -405,6 +417,9 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
                         link(account.name) { connectPeers(session, member) }
                     })
                 }
+                apart.forEach { DropdownMenuItem({ Text("${it.name} · jalur berbeda") }, {}, enabled = false) }
+                if (apart.isNotEmpty()) Text("Hubungkan sendiri lewat menu Muse Network di chat akunnya.",
+                    Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
         }
         TextButton({ host.peerMenu = PeerMenu(leader.id) }) { Text("Kontak") }
@@ -430,7 +445,7 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
     Box(Modifier.fillMaxWidth().weight(1f)) {
         others.forEach { (account, member) -> SessionPage(member, visible = shown == account.id) }
         SessionPage(session, visible = shown == leader.id)
-        if (shown == "") MemberList(listOf(leader to session) + others) { shown = it }
+        if (shown == "") MemberList(listOf(leader to session) + others, apart) { shown = it }
         if (!showMuse) LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (messages.isEmpty() && pending == null) item {

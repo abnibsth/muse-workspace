@@ -68,4 +68,13 @@ class RoutesTest {
         assertNull("jalur akun rusak tidak beralih ke jalur umum", effectiveRoute(null, global))
         assertEquals("jalur akun tidak terganggu jalur umum yang rusak", global, effectiveRoute(global, null))
     }
+
+    @Test fun antreanPerJalurDimulaiDariYangAktif() {
+        val routes = mapOf("a" to "umum", "b" to "proxy", "c" to "umum", "d" to null, "e" to "proxy", "f" to null)
+        val ids = routes.keys.toList()
+        assertEquals("akun sejalur berurutan", listOf("a", "c", "b", "e", "d", "f"), byRoute(ids, "umum", routes::get))
+        assertEquals("jalur aktif lebih dulu", listOf("b", "e", "a", "c", "d", "f"), byRoute(ids, "proxy", routes::get))
+        assertEquals("jalur aktif tidak dipakai siapa pun", listOf("a", "c", "b", "e", "d", "f"), byRoute(ids, "lain", routes::get))
+        assertEquals(emptyList<String>(), byRoute(emptyList<String>(), "umum", routes::get))
+    }
 }

@@ -50,6 +50,10 @@ internal fun tunnelRoute(file: String?, country: String, old: RouteConfig?): Rou
 /** Jalur yang benar-benar dipakai akun. `null` berarti ada yang rusak, jadi jalurnya tetap tertutup. */
 internal fun effectiveRoute(own: RouteConfig?, global: RouteConfig?) = if (own?.kind == Kind.Inherit) global else own
 
+/** Mengelompokkan antrean per jalur, mulai dari yang aktif, supaya jalurnya tidak berganti bolak-balik. */
+internal fun <T, K> byRoute(items: List<T>, active: K, route: (T) -> K): List<T> =
+    items.groupBy(route).entries.sortedBy { it.key != active }.flatMap { it.value }
+
 /** Isian dialog menjadi jalur. Password kosong memakai yang lama, hanya untuk proxy dan username yang sama. */
 internal fun proxyRoute(address: String, user: String, password: String, country: String, old: RouteConfig?): RouteConfig? {
     val value = address.trim()

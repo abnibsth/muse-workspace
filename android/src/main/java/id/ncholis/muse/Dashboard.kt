@@ -88,7 +88,14 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     routing?.let { a -> RouteDialog(a.id, a.name) { routing = null; revision++ } }
     val updating = queue.firstOrNull()
     if (updating != null) key(updating) {
-        RefreshAccount(updating, prefs) { success ->
+        RefreshAccount(updating, prefs, {
+            // Akun lain di jalur yang sama akan gagal juga, jadi tidak ditunggu satu per satu.
+            val dead = Routes.effective(updating).let { route -> queue.filter { Routes.effective(it) == route } }
+            dead.forEach { prefs.recordQuota(it, "Kuota belum terbaca") }
+            failed += dead.size
+            revision++
+            queue = queue - dead.toSet()
+        }) { success ->
             if (!success) failed++
             revision++
             queue = queue.drop(1)
@@ -163,7 +170,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             if (usable.isNotEmpty()) IconButton(onClick = {
                 if (queue.isEmpty()) {
                     failed = 0
-                    queue = usable.map { it.id }
+                    queue = byRoute(usable.map { it.id }, Routes.active, Routes::effective)
                 } else queue = emptyList()
             }) {
                 if (updating == null) Icon(Icons.Default.Refresh, "Perbarui semua kuota")
@@ -347,15 +354,10 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
 }
 
 @Composable
-private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean) -> Unit) {
+private fun RefreshAccount(id: String, prefs: SharedPreferences, unreachable: () -> Unit, done: (Boolean) -> Unit) {
     val context = LocalContext.current
     if (!Routes.allowed(id)) {
-        LaunchedEffect(Unit) {
-            if (Routes.use(id) != null) {
-                prefs.recordQuota(id, "Kuota belum terbaca")
-                done(false)
-            }
-        }
+        LaunchedEffect(Unit) { if (Routes.use(id) != null) unreachable() }
         return
     }
     val session = remember {
