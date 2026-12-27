@@ -4,7 +4,7 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
-## Android 0.1.0-beta12 - Belum dirilis
+## Android 0.1.0-beta12 - 2026-12-27
 
 - Grup kini bisa dihapus lewat **Grup → Atur → Hapus grup**. Akun anggota dan percakapan di Muse tidak ikut terhapus.
 - Tiap akun bisa punya proxy sendiri (SOCKS5 atau HTTP, dengan username dan password) lewat **⋮ → Atur jalur**. Hanya satu jalur aktif pada satu waktu. Bila proxy mati atau negaranya tidak sesuai, Muse tidak dibuka. Panggilan suara dan video tidak berfungsi lewat proxy. Belum terbukti bebas kebocoran DNS.
