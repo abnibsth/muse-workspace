@@ -1761,6 +1761,8 @@ async fn page(request: Request) -> Response {
         }
         "/icon-192.png" => ("image/png", include_bytes!("../../web/icon-192.png")),
         "/icon-512.png" => ("image/png", include_bytes!("../../web/icon-512.png")),
+        "/icon-dark.png" => ("image/png", include_bytes!("../../web/icon-dark.png")),
+        "/logo.svg" => ("image/svg+xml", include_bytes!("../../web/logo.svg")),
         _ => return Failure::not_found().into_response(),
     };
     ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], Bytes::from_static(body))

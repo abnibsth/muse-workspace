@@ -8,18 +8,37 @@ function renderSkills() {
     if (state.skills.some((s) => s.id === chosen)) select.value = chosen;
     select.hidden = !state.skills.length || (select.id === 'group-skill' && networkTab);
   }
-  $('skills').replaceChildren(...(state.skills.length ? state.skills.map((s) => h('li', {},
-    h('div', {}, h('b', { textContent: s.name }), h('p', { textContent: s.description })),
+  renderSkillCards();
+}
+
+function libraryMatches(...values) {
+  const query = $('library-query').value.trim().toLocaleLowerCase('id');
+  return values.some((value) => value?.toLocaleLowerCase('id').includes(query));
+}
+function renderSkillCards() {
+  const skills = state.skills.filter((s) => libraryMatches(s.name, s.description));
+  $('skills').replaceChildren(...(skills.length ? skills.map((s) => h('li', {},
+    h('div', {}, icon('skills'), h('h3', { textContent: s.name }), s.description ? h('p', { textContent: s.description }) : null),
     h('a', { className: 'button', href: `/api/skills/${s.id}/markdown`, download: 'SKILL.md', textContent: 'Ekspor' }),
     h('button', { textContent: 'Ubah', onclick: () => editSkill(s) }),
     h('button', { className: 'danger', textContent: 'Hapus', onclick: () => removeSkill(s) })))
-    : [h('li', { className: 'blank', textContent: 'Belum ada skill. Skill adalah instruksi yang disisipkan di depan pesan, dan bisa dipakai di semua akun.' })]));
+    : [h('li', { className: 'blank', textContent: state.skills.length ? 'Tidak ada skill yang cocok.' : 'Belum ada skill. Buat atau impor instruksi untuk dipakai di obrolan.' })]));
 }
+$('library-query').oninput = () => {
+  renderSkillCards();
+  renderPromptCards();
+  if (productsAt) renderProductCards();
+};
+$('library-filter').onchange = () => {
+  const selected = $('library-filter').value;
+  for (const section of document.querySelectorAll('[data-library]')) section.hidden = selected !== 'all' && selected !== section.dataset.library;
+};
 
 function editSkill(s) {
   const name = field('Nama', { required: true, maxLength: 100, value: s?.name ?? '' });
   const description = field('Deskripsi', { maxLength: 2000, value: s?.description ?? '' });
   const content = field('Instruksi', { required: true, maxLength: 40000, value: s?.content ?? '' }, 'textarea');
+  content.input.className = 'skill-editor';
   ask({
     title: s ? 'Ubah skill' : 'Buat skill', ok: 'Simpan', body: [...name.nodes, ...description.nodes, ...content.nodes],
     submit: async () => {

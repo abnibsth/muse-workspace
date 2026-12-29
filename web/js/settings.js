@@ -42,9 +42,11 @@ $('auto-approve').onchange = guard(async () => {
   });
 });
 
-$('theme').value = localStorage.getItem('tema') ?? 'light dark';
+const oldTheme = localStorage.getItem('tema');
+const themePreference = ({ nila: 'dark', meja: 'light' })[oldTheme] ?? oldTheme;
+$('theme').value = [...$('theme').options].some((o) => o.value === themePreference) ? themePreference : 'light dark';
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const SWATCHES = { 'light dark': ['#0a3b2e', '#f1f5f0', '#86e3c4'], light: ['#0f4a3a', '#f1f5f0', '#0f6650'], dark: ['#0a3b2e', '#13211c', '#86e3c4'], nila: ['#12142a', '#20223f', '#5ee0b5'], meja: ['#14213d', '#eef1f7', '#ffcb57'] };
+const SWATCHES = { 'light dark': ['#242832', '#e7ecf3', '#86a4d5'], light: ['#d8e3f2', '#f3f6fb', '#466b9e'], dark: ['#303748', '#1a202b', '#a7caff'] };
 $('theme-picks').replaceChildren(...[...$('theme').options].map((o) => {
   const preview = h('i');
   ['--a', '--b', '--c'].forEach((name, i) => preview.style.setProperty(name, SWATCHES[o.value][i]));
@@ -53,16 +55,14 @@ $('theme-picks').replaceChildren(...[...$('theme').options].map((o) => {
 function applyTheme() {
   const theme = $('theme').value;
   for (const b of $('theme-picks').children) b.ariaPressed = String(b.value === theme);
-  const palette = { nila: ['dark', '#12142a'], meja: ['light', '#14213d'] }[theme];
-  const scheme = palette?.[0] ?? theme;
-  document.documentElement.style.colorScheme = scheme;
-  document.documentElement.dataset.palette = palette ? theme : '';
-  const dark = scheme === 'dark' || (scheme === 'light dark' && systemDark.matches);
+  document.documentElement.style.colorScheme = theme;
+  const dark = theme === 'dark' || (theme === 'light dark' && systemDark.matches);
   const button = $('change-theme');
   button.dataset.next = dark ? 'light' : 'dark';
   button.replaceChildren(icon(dark ? 'light' : 'dark'));
   button.ariaLabel = button.title = dark ? 'Gunakan tema terang' : 'Gunakan tema gelap';
-  document.querySelector('meta[name="theme-color"]').content = palette?.[1] ?? (dark ? '#0a3b2e' : '#0f4a3a');
+  $('favicon').href = dark ? '/icon-dark.png' : '/icon-192.png';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#11151e' : '#e7ecf3';
 }
 systemDark.addEventListener('change', applyTheme);
 $('change-theme').onclick = () => {
@@ -75,12 +75,11 @@ applyTheme();
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function applyMotion() {
   const value = $('motion').value;
-  const on = value === 'on' || (value === 'system' && !calm.matches);
+  const on = value !== 'off' && !calm.matches;
   document.documentElement.dataset.motion = on ? 'on' : 'off';
-  $('motion-note').textContent = value === 'system' && calm.matches
-    ? 'Efek animasi Windows sedang mati, jadi aplikasi ikut diam. Pilih Nyala untuk menyalakannya di sini.' : '';
+  $('motion-note').textContent = calm.matches ? 'Animasi dikurangi mengikuti preferensi perangkat.' : '';
 }
-$('motion').value = localStorage.getItem('gerak') ?? 'on';
+$('motion').value = localStorage.getItem('gerak') ?? 'system';
 $('motion').onchange = () => { localStorage.setItem('gerak', $('motion').value); applyMotion(); };
 calm.addEventListener('change', applyMotion);
 applyMotion();

@@ -123,31 +123,37 @@ async function loadGlance() {
 }
 document.addEventListener('visibilitychange', loadGlance);
 
-/** Satu panel per akun di papan: keadaan, sisa kuota, dan tombol yang paling dibutuhkan. */
-function station(a, index) {
-  const f = a.logged_in ? fuel(a.quota) : null;
+function stationStatus(a, remaining, seen) {
   const count = unreadAccounts[a.id]?.count;
-  const seen = a.logged_in ? glance[a.id] : null;
-  const request = seen?.approvals?.[0];
-  const [tone, label] = request ? ['ask', 'Menunggu Anda'] : seen?.working ? ['working', 'Sedang menulis']
-    : busy.has(a.id) ? ['ready', 'Memperbarui…'] : waitingLogin.has(a.id) ? ['login', 'Menunggu login…']
+  return seen?.approvals?.length ? ['ask', 'Butuh persetujuan'] : seen?.working ? ['working', 'Sedang bekerja']
+    : busy.has(a.id) ? ['refreshing', 'Memperbarui…'] : waitingLogin.has(a.id) ? ['login', 'Menunggu login…']
     : !a.logged_in ? ['login', 'Perlu login'] : count ? ['unread', `${count} balasan baru`]
-    : f && f.left <= 0 ? ['rest', 'Kuota habis'] : ['ready', 'Siap'];
+    : remaining && remaining.left <= 0 ? ['rest', 'Kuota habis'] : ['ready', 'Siap'];
+}
+
+/** Kartu memakai ringkasan Muse yang sedang terbuka dan kuota terakhir yang tersedia. */
+function station(a, index, f, seen, [tone, label]) {
+  const request = seen?.approvals?.[0];
   const open = () => { select(a.id, false); go('chat'); };
   const portrait = face(a, f, 'button', { type: 'button', ariaLabel: `Buka Muse ${a.alias}`, onclick: open });
-  const room = portrait.firstChild.className.match(/tone-\d/)[0];
   const says = request?.title || seen?.last;
   const writing = seen?.working && !request;
-  const bubble = writing ? h('div', { className: 'bubble' }, dots())
-    : says ? h('div', { className: 'bubble' + (index >= 0 && spoken[a.id] !== undefined && spoken[a.id] !== says ? ' fresh' : '') }, h('p', { textContent: says, title: says })) : null;
+  const fresh = says && spoken[a.id] !== undefined && spoken[a.id] !== says;
   if (says) spoken[a.id] = says;
-  const card = h('li', { className: `station ${tone} ${room}` },
-    h('div', { className: 'room' }, networkChip(a),
-      h('button', { className: 'bare', ariaLabel: 'Atur akun ' + a.alias, onclick: () => editAccount(a) }, icon('more')), portrait, bubble),
-    h('div', { className: 'station-info' },
-      h('div', { className: 'station-who' }, h('h3', { textContent: a.alias, title: a.alias }),
-        h('span', { className: 'station-left', textContent: f ? f.left + '%' : '', title: f?.extra ? 'Sisa kuota tambahan' : 'Sisa kuota' }),
-        h('span', { className: 'station-state', textContent: label }), f ? h('span', { className: 'meta', textContent: f.extra ? 'kuota tambahan' : 'sisa kuota' }) : null),
+  const card = h('li', { className: `station ${tone}` },
+    h('div', { className: 'station-head' }, portrait,
+      h('div', { className: 'station-who' },
+        h('h3', { textContent: a.alias, title: a.alias }),
+        h('span', { className: 'station-state', textContent: label })),
+      h('div', { className: 'station-quota' },
+        h('strong', { textContent: f ? f.left + '%' : '—' }),
+        h('span', { textContent: f?.extra ? 'kuota tambahan' : f ? 'sisa kuota' : 'kuota belum terbaca' })),
+      h('button', { className: 'bare', ariaLabel: 'Atur akun ' + a.alias, title: 'Atur akun', onclick: () => editAccount(a) }, icon('more'))),
+    h('div', { className: 'bubble' + (fresh ? ' fresh' : '') },
+      h('div', { className: 'preview-label' }, icon(request ? 'shield' : 'chat'),
+        request ? 'Permintaan persetujuan' : 'Percakapan terakhir', writing ? dots() : null),
+      h('p', { textContent: says || (writing ? 'Muse sedang menyiapkan balasan.' : 'Belum ada percakapan yang terbaca.'), title: says || '' })),
+    h('div', { className: 'station-footer' }, networkChip(a),
       h('div', { className: 'station-actions' },
         ...(request ? request.buttons.map((text, i) => h('button', {
           className: i ? '' : 'answer', textContent: text,
@@ -156,11 +162,11 @@ function station(a, index) {
             delete glance[a.id];
             renderBoard();
           }),
-        })) : writing ? [h('button', { textContent: 'Hentikan', onclick: guard(() => stopReply(a.id)) })]
-          : [h('button', { className: tone === 'login' || tone === 'unread' ? 'primary' : '', textContent: tone === 'login' ? 'Masuk' : 'Buka Muse', onclick: open })]),
+        })) : writing ? [h('button', { textContent: 'Hentikan', onclick: guard(() => stopReply(a.id)) })] : []),
         state.local && a.logged_in ? h('button', {
           className: 'bare', ariaLabel: `Jendela kecil ${a.alias}`, title: 'Jendela kecil', onclick: guard(() => api('POST', `/accounts/${a.id}/pip`)),
-        }, icon('pip')) : null)));
+        }, icon('pip')) : null,
+        h('button', { className: 'open-station', onclick: open }, tone === 'login' ? 'Masuk' : 'Buka Muse', icon('next')))));
   card.style.setProperty('--i', Math.min(index, 8));
   return card;
 }
@@ -175,25 +181,43 @@ const stations = new Map();
 
 function renderBoard() {
   const all = state.accounts;
-  const names = (list) => list.length === 1 ? list[0].alias : `${list.length} Muse`;
-  const waiting = all.filter((a) => a.logged_in && glance[a.id]?.approvals?.length);
-  const working = all.filter((a) => a.logged_in && glance[a.id]?.working);
-  const unread = all.filter((a) => unreadAccounts[a.id]?.count);
-  const login = all.filter((a) => !a.logged_in);
-  $('board-title').textContent = waiting.length ? `${names(waiting)} menunggu Anda` : unread.length ? `${names(unread)} sudah membalas`
-    : working.length ? `${names(working)} sedang menulis` : login.length ? `${names(login)} perlu login`
-    : all.length ? `${all.length} Muse siap dipakai` : 'Tambahkan Muse pertama Anda';
+  const cards = all.map((a) => {
+    const f = a.logged_in ? fuel(a.quota) : null;
+    const seen = a.logged_in ? glance[a.id] : null;
+    return { a, f, seen, status: stationStatus(a, f, seen) };
+  });
+  const count = (...statuses) => cards.filter(({ status }) => statuses.includes(status[0])).length;
+  const quota = cards.reduce((highest, { f }) => Math.max(highest, f?.left ?? -1), -1);
+  $('overview-total').textContent = all.length;
+  $('overview-ready').textContent = cards.filter(({ status, f }) => ['ready', 'unread'].includes(status[0]) && (f?.left ?? 1) > 0).length;
+  $('overview-working').textContent = count('working');
+  $('overview-waiting').textContent = count('ask');
+  $('overview-quota').textContent = quota < 0 ? '—' : `${quota}%`;
   const top = best();
-  $('board-sub').textContent = !all.length ? 'Masuk ke Muse di jendela yang terbuka di laptop.' : top ? `Kuota terbanyak ada di ${top.alias}, ${fuel(top.quota).left}%.` : '';
+  $('board-sub').textContent = all.length ? 'Pantau akun, aktivitas, dan kuota Muse dalam satu ruang kerja.'
+    : 'Tambahkan akun, lalu masuk ke Muse di jendela yang terbuka di laptop.';
   $('board-best').hidden = !top || all.length < 2;
   $('board-refresh').disabled = !all.length || busy.size > 0;
   $('board-refresh').classList.toggle('spinning', busy.size > 0);
+  const term = $('board-search').value.trim().toLocaleLowerCase('id');
+  const filter = $('board-filter').value;
+  const sortBoard = $('board-sort').ariaPressed === 'true';
+  const visible = cards.filter(({ a, status }) => {
+    const matches = filter === 'all' || filter === status[0] || (filter === 'ready' && status[0] === 'unread' && (fuel(a.quota)?.left ?? 1) > 0);
+    return matches && [a.alias, ...a.tags].some((text) => text.toLocaleLowerCase('id').includes(term));
+  });
+  if (sortBoard) visible.sort((a, b) => (b.f?.left ?? -1) - (a.f?.left ?? -1));
+  $('board-empty').hidden = visible.length > 0;
+  $('board-empty').textContent = all.length ? 'Tidak ada akun yang cocok dengan pencarian atau filter.' : 'Belum ada akun Muse.';
+  for (const id of stations.keys()) {
+    if (!all.some((a) => a.id === id)) { stations.delete(id); delete spoken[id]; }
+  }
   // Kartu yang isinya sama tidak dibuat ulang, supaya fokus dan geraknya tidak terputus.
-  const next = all.map((a, i) => {
+  const next = visible.map(({ a, f, seen, status }, i) => {
     const key = JSON.stringify([a, i, unreadAccounts[a.id]?.count, glance[a.id], busy.has(a.id), waitingLogin.has(a.id), networkName(a), state.local]);
     const old = stations.get(a.id);
     if (old?.key === key) return old.el;
-    const el = station(a, i);
+    const el = station(a, i, f, seen, status);
     stations.set(a.id, { key, el });
     return el;
   });
@@ -208,6 +232,13 @@ function renderBoard() {
 $('board-best').onclick = () => $('best').click();
 $('board-refresh').onclick = () => $('refresh-all').click();
 $('board-add').onclick = () => $('add-account').click();
+$('board-search').oninput = renderBoard;
+$('board-filter').onchange = renderBoard;
+$('board-sort').onclick = () => {
+  const button = $('board-sort');
+  button.ariaPressed = String(button.ariaPressed !== 'true');
+  renderBoard();
+};
 
 function renderAccounts() {
   renderBoard();

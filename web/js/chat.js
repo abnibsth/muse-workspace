@@ -36,9 +36,14 @@ function renderChatHead() {
   $('chat-name').textContent = a?.alias ?? 'Chat';
   $('chat-sub').textContent = a ? [a.logged_in ? networkName(a) : 'Perlu login',
     f && ('Sisa ' + (f.extra ? 'tambahan ' : 'kuota ') + f.left + '%')].filter(Boolean).join(' · ') : '';
+  const switcher = $('chat-switch');
+  switcher.replaceChildren(...state.accounts.map((item) => h('option', { value: item.id, textContent: item.alias })));
+  switcher.value = a?.id ?? '';
+  switcher.hidden = state.accounts.length < 2;
   $('prompts').hidden = !a || !state.prompts.length;
   for (const id of ['network-activity', 'export', 'with-skill', 'main-chat', 'new-chat', 'continue', 'text', 'send', 'skill']) $(id).disabled = !a;
 }
+$('chat-switch').onchange = () => select($('chat-switch').value);
 
 function setNotice(text, label, action) {
   $('notice').hidden = !text;

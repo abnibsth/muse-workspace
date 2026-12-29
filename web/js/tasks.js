@@ -39,15 +39,22 @@ function renderTasks() {
   $('open-tasks').title = total ? `Tugas terjadwal · ${total} aktif` : 'Tugas terjadwal';
   const list = state.accounts.filter((a) => a.logged_in || a.tasks);
   const groups = taskGroups(list, Date.now()).flatMap(([label, rows]) => [
-    h('h3', { textContent: label }),
+    h('h2', { className: 'task-day', textContent: label }),
     h('ul', {}, ...rows.map(({ a, t, time }) => h('li', {},
-      time && !t.paused ? h('span', { className: 'task-time', textContent: time }) : null, avatar(a),
+      h('span', { className: 'task-time', textContent: t.paused ? 'Dijeda' : time || '—' }), avatar(a),
       h('div', {}, h('b', { textContent: t.title }), h('p', { textContent: [a.alias, t.paused ? '' : t.repeat].filter(Boolean).join(', ') })),
       h('button', { textContent: 'Buka', ariaLabel: `Buka akun ${a.alias}`, onclick: () => { select(a.id, false); go('chat'); } })))),
   ]);
   const notes = list.map((a) => h('p', { className: 'meta', textContent: `${a.alias}: ${readingTasks.has(a.id) ? 'membaca…' : taskErrors[a.id]
     ?? (a.tasks ? `${a.tasks.items.length ? '' : 'tidak ada tugas, '}dibaca ${ago(a.tasks.updated_at_ms)}` : 'belum dibaca')}` }));
-  $('tasks').replaceChildren(...(list.length ? [...groups, h('div', { className: 'task-notes' }, ...notes)] : [h('p', { className: 'blank', textContent: 'Belum ada akun yang login.' })]));
+  const empty = !list.length ? 'Masuk ke akun Muse untuk melihat tugas terjadwal.'
+    : readingTasks.size ? 'Membaca tugas dari Muse…'
+    : list.some((a) => a.tasks) ? 'Belum ada jadwal di akun yang sudah dibaca.'
+    : 'Pilih Perbarui semua untuk membaca jadwal dari Muse.';
+  $('tasks').ariaBusy = String(readingTasks.size > 0);
+  $('tasks').replaceChildren(...(groups.length ? groups : [h('div', { className: 'task-empty', role: 'status' },
+    icon('tasks'), h('p', { textContent: empty }), readingTasks.size ? h('span', { className: 'loading-line', ariaHidden: 'true' }) : null)]),
+  list.length ? h('div', { className: 'task-notes' }, ...notes) : '');
   $('refresh-tasks').disabled = readingTasks.size > 0 || !list.length;
 }
 const readingTasks = new Set();

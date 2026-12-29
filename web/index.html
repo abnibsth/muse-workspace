@@ -3,25 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#222622">
+  <meta name="theme-color" content="#e7ecf3">
   <title>Muse Workspace</title>
-  <link rel="preload" href="/fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon-192.png">
+  <link id="favicon" rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body data-screen="muat">
-  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="mark" viewBox="0 0 40 40">
-      <path d="M4 31V15l7-6v22zm12 0V9l7-5v27zm12 0V15l7-6v22z" fill="currentColor"/>
-    </symbol>
-  </svg>
   <main class="gate" id="gate">
-    <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
+    <span class="mark" aria-hidden="true"></span>
     <h1>Muse Workspace</h1>
-    <p id="starting" role="status">Menghubungkan ke laptop…</p>
+    <div id="starting" role="status"><p>Menghubungkan ke laptop…</p><span class="loading-line" aria-hidden="true"></span></div>
     <div id="offline">
       <p>Laptop tidak terjangkau. Pastikan laptop menyala, muse-workspace berjalan, dan Tailscale aktif.</p>
       <button class="primary" id="retry">Coba lagi</button>
@@ -36,36 +30,43 @@
   </main>
 
   <div class="app" id="app">
-    <div class="bar">
-      <svg class="mark rail-mark" aria-hidden="true"><use href="#mark"/></svg>
+    <aside class="bar" id="sidebar" aria-label="Workspace">
       <div class="brand">
-        <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
-        <h1>Muse <span>Workspace</span></h1>
+        <span class="brand-icon"><span class="mark" aria-hidden="true"></span></span>
+        <span class="brand-name"><strong>Muse</strong><span>Workspace</span></span>
       </div>
       <nav aria-label="Menu utama">
-        <button data-tab="akun" data-icon="accounts">Akun</button>
-        <button data-tab="chat" data-icon="chat">Chat</button>
-        <button data-tab="grup" data-icon="group">Grup</button>
-        <button data-tab="skills" data-icon="skills">Skills<span id="skills-new" hidden><span class="sr">, ada produk baru</span></span></button>
-        <button data-tab="tugas" id="open-tasks" data-icon="tasks">Tugas<span id="task-count" hidden></span></button>
-        <button data-tab="pengaturan" data-icon="settings" aria-label="Pengaturan" title="Pengaturan"><span>Pengaturan</span></button>
+        <button data-tab="akun" data-icon="accounts" aria-label="Akun" title="Akun"><span class="nav-label">Akun</span></button>
+        <button data-tab="chat" data-icon="chat" aria-label="Chat" title="Chat"><span class="nav-label">Chat</span></button>
+        <button data-tab="grup" data-icon="group" aria-label="Grup" title="Grup"><span class="nav-label">Grup</span></button>
+        <button data-tab="skills" data-icon="skills" title="Skills"><span class="nav-label">Skills</span><span id="skills-new" hidden><span class="sr">, ada produk baru</span></span></button>
+        <button data-tab="tugas" id="open-tasks" data-icon="tasks" title="Tugas"><span class="nav-label">Tugas</span><span id="task-count" hidden></span></button>
+        <button data-tab="pengaturan" data-icon="settings" aria-label="Pengaturan" title="Pengaturan"><span class="nav-label">Pengaturan</span></button>
       </nav>
       <div class="tools">
-        <button class="bare desktop" id="fold" data-icon="fold" title="Sembunyikan daftar akun" aria-label="Sembunyikan daftar akun" aria-expanded="true" aria-controls="account-panel"></button>
-        <button class="bare" id="change-theme" aria-label="Ganti tema"></button>
+        <button id="sidebar-toggle" data-icon="fold" aria-controls="sidebar" aria-expanded="true"><span class="nav-label">Ciutkan sidebar</span></button>
       </div>
-    </div>
+    </aside>
+    <header class="topbar" aria-label="Bilah aplikasi">
+      <div class="topbar-title">
+        <span class="mark mobile-mark" aria-hidden="true"></span>
+        <span class="topbar-parent">Workspace</span>
+        <span class="topbar-divider" aria-hidden="true">/</span>
+        <strong id="page-title">Akun</strong>
+      </div>
+      <div class="search" id="board-search-wrap" data-icon="search">
+        <input id="board-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun di papan" autocomplete="off">
+      </div>
+      <select id="chat-switch" aria-label="Akun untuk chat" hidden></select>
+      <button class="bare desktop" id="fold" data-icon="fold" title="Sembunyikan daftar akun" aria-label="Sembunyikan daftar akun" aria-expanded="true" aria-controls="account-panel"></button>
+      <button class="bare" id="change-theme" aria-label="Ganti tema"></button>
+    </header>
     <aside class="tank" id="account-panel" data-view="akun" aria-label="Akun">
       <header>
         <h2>Akun <span id="account-count"></span></h2>
         <button class="primary" id="add-account" data-icon="plus" aria-label="Tambah akun">Tambah</button>
         <button id="refresh-all" class="bare" data-icon="refresh" title="Perbarui semua" aria-label="Perbarui semua"></button>
       </header>
-      <div id="update" role="status" hidden>
-        <p><b id="update-text"></b> <span id="update-now"></span></p>
-        <a class="button" href="https://github.com/ncholis/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer">Unduh update</a>
-        <button class="bare" id="update-close" data-icon="close" aria-label="Tutup saran update" title="Tutup"></button>
-      </div>
       <div class="search" data-icon="search">
         <input id="account-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun atau tag" autocomplete="off">
       </div>
@@ -91,12 +92,34 @@
 
     <div id="team-resize" role="separator" aria-orientation="vertical" aria-label="Lebar panel grup" tabindex="0" title="Tarik untuk melebarkan"></div>
     <section class="board" data-view="papan" aria-label="Papan akun">
-      <header>
-        <div><h2 id="board-title">Akun</h2><p id="board-sub"></p></div>
+      <header class="board-heading">
+        <div><h1>Pusat kendali agen</h1><p id="board-sub"></p></div>
         <button id="board-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
         <button id="board-best" data-icon="bolt">Pakai akun terbaik</button>
         <button class="primary" id="board-add" data-icon="plus">Tambah akun</button>
       </header>
+      <div id="update" role="status" hidden>
+        <p><b id="update-text"></b> <span id="update-now"></span></p>
+        <a class="button" href="https://github.com/ncholis/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer">Unduh update</a>
+        <button class="bare" id="update-close" data-icon="close" aria-label="Tutup saran update" title="Tutup"></button>
+      </div>
+      <dl class="overview" aria-label="Ringkasan akun">
+        <div><dt data-icon="accounts">Total akun</dt><dd id="overview-total">0</dd></div>
+        <div><dt data-icon="check">Siap</dt><dd id="overview-ready">0</dd></div>
+        <div><dt data-icon="activity">Sedang bekerja</dt><dd id="overview-working">0</dd></div>
+        <div><dt data-icon="shield">Butuh persetujuan</dt><dd id="overview-waiting">0</dd></div>
+        <div><dt data-icon="meter">Kuota tertinggi</dt><dd id="overview-quota">—</dd></div>
+      </dl>
+      <div class="board-controls">
+        <h2>Akun Muse</h2>
+        <button id="board-sort" data-icon="sort" aria-pressed="false" title="Urutkan dari kuota tertinggi">Kuota</button>
+        <select id="board-filter" aria-label="Saring akun di papan">
+          <option value="all">Semua status</option><option value="ready">Siap</option>
+          <option value="working">Sedang bekerja</option><option value="ask">Butuh persetujuan</option>
+          <option value="login">Perlu login</option><option value="unread">Belum dibaca</option>
+        </select>
+      </div>
+      <p id="board-empty" class="blank" role="status" hidden></p>
       <ul id="stations"></ul>
     </section>
 
@@ -117,7 +140,7 @@
         </div>
       </header>
       <div id="welcome">
-        <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
+        <span class="mark" aria-hidden="true"></span>
         <h2>Tambahkan akun pertama</h2>
         <p>Masuk ke Muse di jendela yang terbuka di laptop. Sesi setiap akun disimpan terpisah.</p>
         <button class="primary" id="first-account" data-icon="plus">Tambah akun</button>
@@ -146,7 +169,7 @@
         <div><h2 id="group-name"></h2><p class="meta" id="group-meta"></p></div>
         <button id="all-groups" data-icon="prev">Semua grup</button>
         <button id="group-source" type="button" hidden>Tampilan Muse</button>
-<button id="group-layout" type="button" hidden>Percakapan</button>
+        <button id="group-layout" type="button" hidden>Percakapan</button>
         <button id="group-more" type="button" hidden></button>
         <select id="group-filter" aria-label="Saring anggota" hidden><option value="all">Semua anggota</option><option value="waiting">Menunggu Anda</option><option value="working">Sedang bekerja</option></select>
         <button id="group-discuss" data-icon="chat" title="Aktif setelah ada jawaban" hidden disabled>Diskusikan</button>
@@ -180,33 +203,49 @@
     </section>
 
     <section class="page" data-view="skills" aria-label="Skills">
-      <header>
-        <h2>Jelajahi</h2>
-        <button id="refresh-products" type="button" data-icon="refresh"><span>Perbarui katalog</span></button>
-        <a class="button" href="https://lynk.id/nrcois" target="_blank" rel="noopener noreferrer">Lihat semua produk</a>
-      </header>
-      <ul id="products"></ul>
-      <p>Sudah punya filenya? <button id="premium-import-prompt">Impor ke Prompt cepat</button></p>
-      <header>
-        <h2>Skills</h2>
-        <button id="scan-skills">Pindai folder</button>
-        <button id="import-skill">Impor .md / .txt</button>
-        <button class="primary" id="add-skill" data-icon="plus">Buat skill</button>
-        <input type="file" id="skill-file" accept=".md,.txt,text/markdown,text/plain" multiple hidden>
-      </header>
-      <ul id="skills"></ul>
-      <header>
-        <h2>Prompt cepat</h2>
-        <button id="import-prompt">Impor .md / .txt</button>
-        <button class="primary" id="add-prompt" data-icon="plus">Buat prompt</button>
-        <input type="file" id="prompt-file" accept=".md,.txt,text/markdown,text/plain" hidden>
-      </header>
-      <ul id="prompt-list"></ul>
+      <header class="page-title"><h1>Pustaka skills</h1></header>
+      <div class="library-tools">
+        <div class="search" data-icon="search"><input id="library-query" type="search" placeholder="Cari skill, prompt, atau produk" aria-label="Cari di pustaka"></div>
+        <select id="library-filter" aria-label="Jenis koleksi">
+          <option value="all">Semua koleksi</option><option value="skills">Skills</option>
+          <option value="prompts">Prompt cepat</option><option value="catalog">Katalog</option>
+        </select>
+      </div>
+      <div class="library-layout">
+      <section class="library-section" data-library="skills" aria-labelledby="skills-title">
+        <header>
+          <h2 id="skills-title">Skills</h2>
+          <button id="scan-skills">Pindai folder</button>
+          <button id="import-skill">Impor .md / .txt</button>
+          <button class="primary" id="add-skill" data-icon="plus">Buat skill</button>
+          <input type="file" id="skill-file" accept=".md,.txt,text/markdown,text/plain" multiple hidden>
+        </header>
+        <ul id="skills" class="library-grid"></ul>
+      </section>
+      <section class="library-section" data-library="prompts" aria-labelledby="prompts-title">
+        <header>
+          <h2 id="prompts-title">Prompt cepat</h2>
+          <button id="import-prompt">Impor .md / .txt</button>
+          <button class="primary" id="add-prompt" data-icon="plus">Buat prompt</button>
+          <input type="file" id="prompt-file" accept=".md,.txt,text/markdown,text/plain" hidden>
+        </header>
+        <ul id="prompt-list" class="library-grid"></ul>
+      </section>
+      <section class="library-section" data-library="catalog" aria-labelledby="products-title">
+        <header>
+          <h2 id="products-title">Katalog</h2>
+          <button id="refresh-products" type="button" data-icon="refresh"><span>Perbarui katalog</span></button>
+          <a class="button" href="https://lynk.id/nrcois" target="_blank" rel="noopener noreferrer">Lihat semua produk</a>
+        </header>
+        <ul id="products" class="library-grid" aria-live="polite"></ul>
+        <button id="premium-import-prompt">Impor ke Prompt cepat</button>
+      </section>
+      </div>
     </section>
 
     <section class="page" data-view="tugas" aria-label="Tugas terjadwal">
-      <header>
-        <h2>Tugas terjadwal</h2>
+      <header class="page-title">
+        <h1>Tugas terjadwal</h1>
         <button id="refresh-tasks" data-icon="refresh">Perbarui semua</button>
       </header>
       <p>Tugas dibaca dari tiap akun Muse. Untuk mengubah atau menjedanya, buka akunnya.</p>
@@ -214,24 +253,25 @@
     </section>
 
     <section class="page" data-view="pengaturan" aria-label="Pengaturan">
-      <header><h2>Pengaturan</h2></header>
+      <header class="page-title"><h1>Pengaturan</h1></header>
+      <div class="settings-layout">
+      <section class="settings-category" aria-labelledby="preferences-title">
+      <h2 id="preferences-title">Preferensi</h2>
       <section class="setting">
         <h3>Tema</h3>
         <label class="sr" for="theme">Tema</label>
         <div id="theme-picks" role="group" aria-label="Tema"></div>
         <select id="theme" hidden>
-          <option value="light dark">Ikuti sistem</option>
-          <option value="light">Terang</option>
-          <option value="dark">Gelap</option>
-          <option value="nila">Nila (gelap)</option>
-          <option value="meja">Meja (terang)</option>
+          <option value="light">Glass Light</option>
+          <option value="dark">Glass Dark</option>
+          <option value="light dark">System</option>
         </select>
       </section>
       <section class="setting">
         <h3>Animasi</h3>
         <label class="sr" for="motion">Animasi</label>
         <select id="motion">
-          <option value="system">Ikuti Windows</option>
+          <option value="system">Ikuti perangkat</option>
           <option value="on">Nyala</option>
           <option value="off">Mati</option>
         </select>
@@ -247,6 +287,9 @@
         <label class="check"><input type="checkbox" id="auto-approve"> Setujui semua persetujuan Muse secara otomatis</label>
         <p>Muse bertindak tanpa menunggu Anda. Hanya berlaku di halaman Muse yang sedang terbuka. Undangan Muse Network tidak ikut.</p>
       </section>
+      </section>
+      <section class="settings-category" aria-labelledby="connections-title">
+      <h2 id="connections-title">Koneksi dan data</h2>
       <section class="setting">
         <h3>Versi aplikasi</h3>
         <p id="version"></p>
@@ -285,6 +328,8 @@
         </section>
       </div>
       <p id="remote-note">Menghubungkan perangkat baru, mengatur VPN dan AI lain, serta backup hanya bisa dilakukan dari browser di laptop.</p>
+      </section>
+      </div>
     </section>
   </div>
 
@@ -299,6 +344,7 @@
       </div>
     </form>
   </dialog>
+  <div id="control-tip" popover="manual" role="tooltip"></div>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

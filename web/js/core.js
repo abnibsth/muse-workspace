@@ -102,6 +102,47 @@ const guard = (action) => async (...args) => {
   try { await action(...args); } catch (e) { toast(message(e)); }
 };
 
+const tip = $('control-tip');
+let tooltipTarget;
+let tooltipText;
+let tooltipTimer;
+
+function hideControlTip() {
+  clearTimeout(tooltipTimer);
+  if (tooltipTarget && !tooltipTarget.hasAttribute('title')) tooltipTarget.title = tooltipText;
+  tooltipTarget = null;
+  if (tip.matches(':popover-open')) tip.hidePopover();
+}
+function showControlTip(event) {
+  if (!tip.showPopover || (event.type === 'pointerover' && event.pointerType !== 'mouse')) return;
+  if (event.type === 'focusin' && !event.target.matches(':focus-visible')) return;
+  const control = event.target.closest('button[title], .button[title]');
+  if (!control || control === tooltipTarget || !control.title) return;
+  hideControlTip();
+  tooltipTarget = control;
+  tooltipText = control.title;
+  control.removeAttribute('title');
+  tooltipTimer = setTimeout(() => {
+    if (!control.isConnected || !control.getClientRects().length) return hideControlTip();
+    tip.textContent = tooltipText;
+    tip.showPopover();
+    const area = control.getBoundingClientRect();
+    const x = Math.min(Math.max(8, area.left + (area.width - tip.offsetWidth) / 2), innerWidth - tip.offsetWidth - 8);
+    const y = area.bottom + tip.offsetHeight + 8 > innerHeight ? area.top - tip.offsetHeight - 8 : area.bottom + 8;
+    tip.style.left = `${x}px`;
+    tip.style.top = `${Math.max(8, y)}px`;
+  }, 420);
+}
+document.addEventListener('pointerover', showControlTip);
+document.addEventListener('focusin', showControlTip);
+document.addEventListener('pointerout', (e) => {
+  if (tooltipTarget?.contains(e.target) && !tooltipTarget.contains(e.relatedTarget)) hideControlTip();
+});
+document.addEventListener('focusout', hideControlTip);
+document.addEventListener('pointerdown', hideControlTip);
+document.addEventListener('scroll', hideControlTip, { capture: true, passive: true });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideControlTip(); });
+
 function screen(name) {
   document.body.dataset.screen = name;
   placeNav();
@@ -137,6 +178,8 @@ function go(tab) {
   const from = before !== tab ? shownFace(before)?.getBoundingClientRect() : null;
   if (tab !== 'grup') closeGroupViews();
   document.body.dataset.tab = tab;
+  const activeNav = document.querySelector(`nav [data-tab="${tab}"]`);
+  $('page-title').textContent = activeNav?.querySelector('.nav-label').textContent ?? '';
   showBoardTeam();
   loadGlance();
   if (tab === 'skills') { markProducts(); loadProducts(); }
@@ -207,3 +250,19 @@ $('fold').onclick = () => {
   localStorage.setItem('panel-tertutup', String($('app').classList.contains('folded')));
 };
 fold(localStorage.getItem('panel-tertutup') === 'true');
+
+function setSidebar(collapsed) {
+  $('app').classList.toggle('compact-sidebar', collapsed);
+  const button = $('sidebar-toggle');
+  const label = collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar';
+  button.ariaExpanded = String(!collapsed);
+  button.title = button.ariaLabel = label;
+  button.querySelector('.nav-label').textContent = label;
+  placeNav();
+}
+$('sidebar-toggle').onclick = () => {
+  const collapsed = !$('app').classList.contains('compact-sidebar');
+  setSidebar(collapsed);
+  localStorage.setItem('sidebar-ciut', String(collapsed));
+};
+setSidebar(localStorage.getItem('sidebar-ciut') === 'true');

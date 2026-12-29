@@ -15,13 +15,18 @@ function renderPrompts() {
   const chips = (use) => state.prompts.map((p) => h('button', { type: 'button', textContent: p.name, title: p.text.slice(0, 200), onclick: () => use(p) }));
   $('prompts').replaceChildren(...chips(usePrompt));
   $('group-prompts').replaceChildren(...chips((p) => insert($('group-text'), p.text)));
-  $('prompt-list').replaceChildren(...(state.prompts.length ? state.prompts.map((p) => h('li', {},
-    h('div', {}, h('b', { textContent: p.name }), h('p', { textContent: p.text.length > 160 ? `${p.text.slice(0, 160)}…` : p.text })),
-    h('button', { textContent: 'Ubah', onclick: () => editPrompt(p) }),
-    h('button', { className: 'danger', textContent: 'Hapus', onclick: () => removePrompt(p) })))
-    : [h('li', { className: 'blank', textContent: 'Belum ada prompt. Prompt adalah pesan siap pakai yang muncul sebagai tombol di obrolan.' })]));
+  renderPromptCards();
   renderChatHead();
   renderGroups();
+}
+
+function renderPromptCards() {
+  const prompts = state.prompts.filter((p) => libraryMatches(p.name, p.text));
+  $('prompt-list').replaceChildren(...(prompts.length ? prompts.map((p) => h('li', {},
+    h('div', {}, icon('chat'), h('h3', { textContent: p.name }), h('p', { textContent: p.text.length > 160 ? `${p.text.slice(0, 160)}…` : p.text })),
+    h('button', { textContent: 'Ubah', onclick: () => editPrompt(p) }),
+    h('button', { className: 'danger', textContent: 'Hapus', onclick: () => removePrompt(p) })))
+    : [h('li', { className: 'blank', textContent: state.prompts.length ? 'Tidak ada prompt yang cocok.' : 'Belum ada prompt. Simpan pesan untuk dipakai lagi dari obrolan.' })]));
 }
 function editPrompt(p, imported) {
   const name = field('Nama tombol', { required: true, maxLength: 40, value: (p ?? imported)?.name ?? '' });
