@@ -146,6 +146,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContro
 function screen(name) {
   document.body.dataset.screen = name;
   placeNav();
+  if (name === 'siap' && document.body.dataset.tab === 'beranda') {
+    window.onOfficeTabChange?.('beranda');
+  }
 }
 /** Penanda menu meluncur ke tombol yang aktif. */
 function placeNav() {
@@ -194,6 +197,7 @@ function go(tab) {
   carryFace(from, shownFace(tab));
   resumeLive();
   pollGroup();
+  window.onOfficeTabChange?.(tab);
 }
 function enter(el) {
   if (!el) return;

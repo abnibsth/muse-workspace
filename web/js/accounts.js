@@ -114,10 +114,15 @@ let glance = {};
 let glanceTimer;
 async function loadGlance() {
   clearTimeout(glanceTimer);
-  if (document.body.dataset.tab !== 'akun' || document.visibilityState !== 'visible') return;
+  const tab = document.body.dataset.tab;
+  if (document.body.dataset.screen !== 'siap' || (tab !== 'akun' && tab !== 'beranda') || document.visibilityState !== 'visible') return;
   try {
     const next = await api('GET', '/glance');
-    if (JSON.stringify(next) !== JSON.stringify(glance)) { glance = next; renderBoard(); }
+    if (JSON.stringify(next) !== JSON.stringify(glance)) {
+      glance = next;
+      renderBoard();
+      window.syncOffice?.();
+    }
   } catch {}
   glanceTimer = setTimeout(loadGlance, 4000);
 }
@@ -269,6 +274,7 @@ function renderAccounts() {
   $('refresh-all').disabled = !state.accounts.length || busy.size > 0;
   $('refresh-all').classList.toggle('spinning', busy.size > 0);
   $('best').disabled = !best();
+  window.syncOffice?.();
 }
 
 $('account-search').oninput = renderAccounts;
@@ -398,22 +404,34 @@ function openMuseInvite(a) {
 function editAccount(a) {
   const alias = field('Nama akun', { required: true, maxLength: 60, value: a.alias });
   const tags = field('Tag, pisahkan dengan koma', { value: a.tags.join(', ') });
+  const picker = typeof VirtualOffice !== 'undefined' ? VirtualOffice.createCharacterPicker(a, { compact: true }) : null;
   const close = (action) => () => { $('dialog').close(); guard(action)(); };
   ask({
     title: a.alias, ok: 'Simpan',
-    body: [...alias.nodes, ...tags.nodes, h('div', { className: 'row' },
-      h('button', { type: 'button', textContent: 'Perbarui kuota', onclick: close(() => refresh(a.id)) }),
-      h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
-      state.local ? h('button', { type: 'button', textContent: 'Buka undangan Muse', onclick: close(() => openMuseInvite(a)) }) : null,
-      h('button', { type: 'button', textContent: 'Redeem kode', onclick: close(() => redeem(a)) }),
-      h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: close(() => exportAccount(a)) }),
-      state.local ? h('button', { type: 'button', textContent: 'Atur VPN', onclick: () => { $('dialog').close(); editAccountVpn(a); } }) : '',
-      state.network.enabled || state.account_networks[a.id] ? h('button', { type: 'button', textContent: a.direct ? 'Pakai VPN' : 'Tanpa VPN', onclick: close(() => setDirect(a, !a.direct)) }) : '',
-      h('button', { type: 'button', textContent: a.pinned ? 'Lepas pin' : 'Pin di atas', onclick: close(async () => put(await api('PATCH', `/accounts/${a.id}`, { pinned: !a.pinned }))) }),
-      h('button', { type: 'button', className: 'danger', textContent: 'Hapus', onclick: () => { $('dialog').close(); removeAccount(a); } }))],
-    submit: async () => put(await api('PATCH', `/accounts/${a.id}`, {
-      alias: alias.input.value, tags: [...new Set(tags.input.value.split(',').map((t) => t.trim()).filter(Boolean))],
-    })),
+    body: [
+      ...alias.nodes,
+      ...tags.nodes,
+      ...(picker ? [h('div', { className: 'char-group-label', textContent: 'Karakter Virtual AI Office' }), picker.node] : []),
+      h('div', { className: 'row' },
+        h('button', { type: 'button', textContent: 'Perbarui kuota', onclick: close(() => refresh(a.id)) }),
+        h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
+        state.local ? h('button', { type: 'button', textContent: 'Buka undangan Muse', onclick: close(() => openMuseInvite(a)) }) : null,
+        h('button', { type: 'button', textContent: 'Redeem kode', onclick: close(() => redeem(a)) }),
+        h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: close(() => exportAccount(a)) }),
+        state.local ? h('button', { type: 'button', textContent: 'Atur VPN', onclick: () => { $('dialog').close(); editAccountVpn(a); } }) : '',
+        state.network.enabled || state.account_networks[a.id] ? h('button', { type: 'button', textContent: a.direct ? 'Pakai VPN' : 'Tanpa VPN', onclick: close(() => setDirect(a, !a.direct)) }) : '',
+        h('button', { type: 'button', textContent: a.pinned ? 'Lepas pin' : 'Pin di atas', onclick: close(async () => put(await api('PATCH', `/accounts/${a.id}`, { pinned: !a.pinned }))) }),
+        h('button', { type: 'button', className: 'danger', textContent: 'Hapus', onclick: () => { $('dialog').close(); removeAccount(a); } })),
+    ],
+    submit: async () => {
+      const payload = {
+        alias: alias.input.value,
+        tags: [...new Set(tags.input.value.split(',').map((t) => t.trim()).filter(Boolean))],
+      };
+      if (picker) payload.character = { sprite_id: picker.getValue() };
+      const saved = await api('PATCH', `/accounts/${a.id}`, payload);
+      put(saved);
+    },
   });
 }
 

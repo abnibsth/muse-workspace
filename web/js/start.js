@@ -14,9 +14,11 @@ async function load() {
   renderUpdate();
   select(current);
   showBoardTeam();
+  loadGlance();
   refreshUnread();
   loadProducts();
   checkUpdate();
+  window.syncOffice?.();
 }
 
 const refreshStale = guard(async () => {
@@ -37,7 +39,7 @@ async function start() {
   // Kode sekali pakai tidak boleh tertinggal di riwayat browser.
   if (location.hash) history.replaceState(null, '', '/');
   const tab = hash.get('tab');
-  go(['akun', 'chat', 'grup', 'tugas', 'skills', 'pengaturan'].includes(tab) ? tab : 'akun');
+  go(['beranda', 'akun', 'chat', 'grup', 'tugas', 'skills', 'pengaturan'].includes(tab) ? tab : 'beranda');
   try {
     try {
       await load();
@@ -79,4 +81,5 @@ wide.addEventListener('change', () => go(document.body.dataset.tab));
 setInterval(refreshStale, 60000);
 setInterval(refreshUnread, 3000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+VirtualOffice.init();
 start();

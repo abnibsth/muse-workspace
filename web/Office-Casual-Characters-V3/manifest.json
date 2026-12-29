@@ -1,0 +1,84 @@
+{
+  "version": 3,
+  "style": "Office smart casual retro pixel art",
+  "assetType": "static front-facing portraits",
+  "animationFrames": false,
+  "origin": [
+    0.5,
+    0.958
+  ],
+  "characters": [
+    {
+      "id": "agent-01-kai",
+      "name": "kai",
+      "suggestedRole": "Developer",
+      "master": "characters/master/agent-01-kai.png",
+      "runtime": "characters/runtime/agent-01-kai.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-02-maya",
+      "name": "maya",
+      "suggestedRole": "Researcher",
+      "master": "characters/master/agent-02-maya.png",
+      "runtime": "characters/runtime/agent-02-maya.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-03-raka",
+      "name": "raka",
+      "suggestedRole": "Creative Director",
+      "master": "characters/master/agent-03-raka.png",
+      "runtime": "characters/runtime/agent-03-raka.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-04-mira",
+      "name": "mira",
+      "suggestedRole": "Designer",
+      "master": "characters/master/agent-04-mira.png",
+      "runtime": "characters/runtime/agent-04-mira.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-05-nina",
+      "name": "nina",
+      "suggestedRole": "Content Creator",
+      "master": "characters/master/agent-05-nina.png",
+      "runtime": "characters/runtime/agent-05-nina.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-06-arman",
+      "name": "arman",
+      "suggestedRole": "Project Manager",
+      "master": "characters/master/agent-06-arman.png",
+      "runtime": "characters/runtime/agent-06-arman.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-07-luna",
+      "name": "luna",
+      "suggestedRole": "Operations",
+      "master": "characters/master/agent-07-luna.png",
+      "runtime": "characters/runtime/agent-07-luna.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    },
+    {
+      "id": "agent-08-sami",
+      "name": "sami",
+      "suggestedRole": "Analyst",
+      "master": "characters/master/agent-08-sami.png",
+      "runtime": "characters/runtime/agent-08-sami.png",
+      "frameWidth": 96,
+      "frameHeight": 144
+    }
+  ]
+}

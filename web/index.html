@@ -36,6 +36,7 @@
         <span class="brand-name"><strong>Muse</strong><span>Workspace</span></span>
       </div>
       <nav aria-label="Menu utama">
+        <button data-tab="beranda" data-icon="home" aria-label="Beranda" title="Beranda"><span class="nav-label">Beranda</span></button>
         <button data-tab="akun" data-icon="accounts" aria-label="Akun" title="Akun"><span class="nav-label">Akun</span></button>
         <button data-tab="chat" data-icon="chat" aria-label="Chat" title="Chat"><span class="nav-label">Chat</span></button>
         <button data-tab="grup" data-icon="group" aria-label="Grup" title="Grup"><span class="nav-label">Grup</span></button>
@@ -52,7 +53,7 @@
         <span class="mark mobile-mark" aria-hidden="true"></span>
         <span class="topbar-parent">Workspace</span>
         <span class="topbar-divider" aria-hidden="true">/</span>
-        <strong id="page-title">Akun</strong>
+        <strong id="page-title">Beranda</strong>
       </div>
       <div class="search" id="board-search-wrap" data-icon="search">
         <input id="board-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun di papan" autocomplete="off">
@@ -89,6 +90,48 @@
         <button id="network" class="bare" data-icon="shield"><span id="network-label"></span></button>
       </div>
     </aside>
+
+    <section class="office" data-view="beranda" aria-label="Beranda Virtual AI Office">
+      <div class="office-stage" id="office-stage">
+        <canvas id="office-canvas" role="img" aria-label="Kantor Virtual AI interaktif menampilkan aktivitas akun Muse"></canvas>
+
+        <div class="office-hud-top">
+          <div class="office-summary office-glass" role="status" aria-label="Ringkasan agen kantor">
+            <span class="office-stat"><span class="dot"></span>Agen <strong id="office-stat-total">0</strong></span>
+            <span class="office-stat ready"><span class="dot"></span>Siap <strong id="office-stat-ready">0</strong></span>
+            <span class="office-stat working"><span class="dot"></span>Bekerja <strong id="office-stat-working">0</strong></span>
+            <span class="office-stat approval" id="office-stat-approval-wrap"><span class="dot"></span>Persetujuan <strong id="office-stat-approval">0</strong></span>
+          </div>
+          <div class="office-top-actions office-glass">
+            <button id="office-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
+            <button class="primary" id="office-add-account" data-icon="plus">Tambah akun</button>
+          </div>
+        </div>
+
+        <div class="office-roster office-glass" id="office-roster" role="group" aria-label="Daftar agen di kantor"></div>
+
+        <div class="office-controls office-glass" role="toolbar" aria-label="Kontrol kantor virtual">
+          <button id="office-zoom-out" data-icon="zoomOut" title="Perkecil tampilan" aria-label="Perkecil tampilan"></button>
+          <span class="office-zoom-readout" id="office-zoom-label">100%</span>
+          <button id="office-zoom-in" data-icon="zoomIn" title="Perbesar tampilan" aria-label="Perbesar tampilan"></button>
+          <span class="office-divider" aria-hidden="true"></span>
+          <button id="office-reset-cam" data-icon="reset" title="Reset kamera" aria-label="Reset kamera"></button>
+          <button id="office-toggle-anim" data-icon="motion" aria-pressed="false" title="Matikan animasi kantor" aria-label="Matikan animasi kantor"></button>
+          <button id="office-fullscreen" data-icon="fullscreen" aria-pressed="false" title="Layar penuh" aria-label="Layar penuh"></button>
+        </div>
+
+        <aside class="office-detail" id="office-detail" aria-label="Detail agen Muse" hidden></aside>
+
+        <div class="office-empty" id="office-empty" hidden>
+          <div class="office-empty-card office-glass">
+            <span class="mark" aria-hidden="true"></span>
+            <h2>Kantor AI masih kosong</h2>
+            <p>Tambahkan akun Muse untuk memunculkan agen 2D di ruang kerja dan memantau aktivitasnya secara langsung.</p>
+            <button class="primary" id="office-empty-add" data-icon="plus">Tambah akun pertama</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div id="team-resize" role="separator" aria-orientation="vertical" aria-label="Lebar panel grup" tabindex="0" title="Tarik untuk melebarkan"></div>
     <section class="board" data-view="papan" aria-label="Papan akun">

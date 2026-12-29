@@ -63,6 +63,7 @@ function applyTheme() {
   button.ariaLabel = button.title = dark ? 'Gunakan tema terang' : 'Gunakan tema gelap';
   $('favicon').href = dark ? '/icon-dark.png' : '/icon-192.png';
   document.querySelector('meta[name="theme-color"]').content = dark ? '#11151e' : '#e7ecf3';
+  window.onOfficePrefsChange?.();
 }
 systemDark.addEventListener('change', applyTheme);
 $('change-theme').onclick = () => {
@@ -78,6 +79,7 @@ function applyMotion() {
   const on = value !== 'off' && !calm.matches;
   document.documentElement.dataset.motion = on ? 'on' : 'off';
   $('motion-note').textContent = calm.matches ? 'Animasi dikurangi mengikuti preferensi perangkat.' : '';
+  window.onOfficePrefsChange?.();
 }
 $('motion').value = localStorage.getItem('gerak') ?? 'system';
 $('motion').onchange = () => { localStorage.setItem('gerak', $('motion').value); applyMotion(); };

@@ -1296,3 +1296,38 @@ async fn group_chat_handles_files_buttons_and_avatars() {
     assert!(c.app.engine.shown.lock().unwrap().contains(&"klik:Iya".to_string()));
     assert_eq!(c.app.account(&id).unwrap().avatar.as_deref(), Some("data:image/webp;base64,AAAA"));
 }
+
+#[tokio::test]
+async fn account_character_appearance_is_persisted_and_validated() {
+    let c = Client::new().await;
+    let id = c.add("Studio").await;
+    let path = format!("/api/accounts/{id}");
+    let body = json!({
+        "character": {
+            "sprite_id": "agent-04-mira"
+        }
+    });
+    let res = c.call("PATCH", &path, Some(body)).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json()["character"]["sprite_id"], "agent-04-mira");
+
+    let state = c.get("/api/state").await.json();
+    assert_eq!(state["accounts"][0]["character"]["sprite_id"], "agent-04-mira");
+
+    let bad = c.call("PATCH", &path, Some(json!({ "character": { "sprite_id": "x".repeat(60) } }))).await;
+    assert_eq!(bad.status, 400);
+
+    // Pastikan aset peta kantor & seluruh karakter V3 (manifest, runtime, master) tersedia tanpa 404.
+    assert_eq!(c.get("/office-map.jpg").await.status, 200);
+    let manifest = c.get("/Office-Casual-Characters-V3/manifest.json").await;
+    assert_eq!(manifest.status, 200);
+    let parsed = manifest.json();
+    let chars = parsed["characters"].as_array().expect("daftar karakter manifest");
+    assert_eq!(chars.len(), 8);
+    for ch in chars {
+        let runtime = format!("/Office-Casual-Characters-V3/{}", ch["runtime"].as_str().unwrap());
+        let master = format!("/Office-Casual-Characters-V3/{}", ch["master"].as_str().unwrap());
+        assert_eq!(c.get(&runtime).await.status, 200, "missing {runtime}");
+        assert_eq!(c.get(&master).await.status, 200, "missing {master}");
+    }
+}

@@ -18,6 +18,29 @@ pub struct Account {
     /// Avatar Muse sebagai data URL, disalin dari halaman akun.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
+    /// Penampilan karakter 2D di Virtual AI Office.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub character: Option<CharacterAppearance>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CharacterAppearance {
+    /// ID karakter V3 dari manifest.json, misalnya `agent-01-kai`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sprite_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub skin: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hair_style: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hair_color: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub outfit: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub outfit_color: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub accessory: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

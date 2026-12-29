@@ -110,7 +110,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let menu = Menu::with_items(
         app,
         &[
-            &item("akun", "Buka muse-workspace")?,
+            &item("beranda", "Buka muse-workspace")?,
             &item("pengaturan", "Hubungkan perangkat")?,
             &item("keluar", "Keluar")?,
         ],
@@ -126,19 +126,19 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn Error>> {
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::DoubleClick { .. } = event {
-                open_web(tray.app_handle(), "akun");
+                open_web(tray.app_handle(), "beranda");
             }
         })
         .build(app)?;
     if first_run {
-        open_web(app, "akun");
+        open_web(app, "beranda");
     }
     Ok(())
 }
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_web(app, "akun")))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_web(app, "beranda")))
         .setup(|app| {
             if let Err(e) = setup(app.handle()) {
                 rfd::MessageDialog::new()

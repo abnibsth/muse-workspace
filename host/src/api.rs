@@ -23,8 +23,8 @@ use muse_core::{
     auth::{self, Pairing},
     backup::{self, Backup, BackupError},
     model::{
-        Account, Agent, AgentKind, Data, Device, Group, GroupMode, Network, NetworkKind, Prompt, Skill,
-        TaskList,
+        Account, Agent, AgentKind, CharacterAppearance, Data, Device, Group, GroupMode, Network,
+        NetworkKind, Prompt, Skill, TaskList,
     },
     new_id, quota, skills,
     store::{self, StoreError},
@@ -584,6 +584,26 @@ struct AccountPatch {
     tags: Option<Vec<String>>,
     pinned: Option<bool>,
     direct: Option<bool>,
+    character: Option<CharacterAppearance>,
+}
+
+fn clean_character(c: CharacterAppearance) -> Outcome<CharacterAppearance> {
+    let field = |s: String| -> Outcome<String> {
+        let s = s.trim();
+        if s.chars().count() > 48 {
+            return Err(Failure::bad("isian_tidak_sah"));
+        }
+        Ok(s.into())
+    };
+    Ok(CharacterAppearance {
+        sprite_id: field(c.sprite_id)?,
+        skin: field(c.skin)?,
+        hair_style: field(c.hair_style)?,
+        hair_color: field(c.hair_color)?,
+        outfit: field(c.outfit)?,
+        outfit_color: field(c.outfit_color)?,
+        accessory: field(c.accessory)?,
+    })
 }
 
 async fn edit_account<E: Engine>(
@@ -593,12 +613,16 @@ async fn edit_account<E: Engine>(
 ) -> Outcome<Json<Account>> {
     let alias = body.alias.map(|a| required(&a, 60)).transpose()?;
     let tags = body.tags.map(|t| t.iter().map(|t| required(t, 30)).collect::<Result<_, _>>()).transpose()?;
+    let character = body.character.map(clean_character).transpose()?;
     let account = app.update(|d| {
         let a = d.accounts.iter_mut().find(|a| a.id == id).ok_or_else(Failure::not_found)?;
         a.alias = alias.unwrap_or(std::mem::take(&mut a.alias));
         a.tags = tags.unwrap_or(std::mem::take(&mut a.tags));
         a.pinned = body.pinned.unwrap_or(a.pinned);
         a.direct = body.direct.unwrap_or(a.direct);
+        if let Some(ch) = character {
+            a.character = Some(ch);
+        }
         Ok(Json(a.clone()))
     })?;
     if body.direct.is_some() {
@@ -1763,7 +1787,10 @@ async fn page(request: Request) -> Response {
         "/icon-512.png" => ("image/png", include_bytes!("../../web/icon-512.png")),
         "/icon-dark.png" => ("image/png", include_bytes!("../../web/icon-dark.png")),
         "/logo.svg" => ("image/svg+xml", include_bytes!("../../web/logo.svg")),
-        _ => return Failure::not_found().into_response(),
+        other => match crate::assets::office_asset(other) {
+            Some(asset) => asset,
+            None => return Failure::not_found().into_response(),
+        },
     };
     ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], Bytes::from_static(body))
         .into_response()
