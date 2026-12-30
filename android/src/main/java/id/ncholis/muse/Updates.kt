@@ -27,16 +27,22 @@ private const val releases = "https://api.github.com/repos/abnibsth/muse-workspa
 private const val releasePage = "https://github.com/abnibsth/muse-workspace/releases/tag/"
 private val versionPattern = Regex("(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:-beta(\\d{1,6}))?")
 
-internal data class AndroidVersion(val name: String, val major: Int, val minor: Int, val patch: Int, val beta: Int) :
-    Comparable<AndroidVersion> {
+internal data class AndroidVersion(
+    val name: String,
+    val major: Int,
+    val minor: Int,
+    val patch: Int,
+    val beta: Int,
+    val tag: String = "v$name",
+) : Comparable<AndroidVersion> {
     override fun compareTo(other: AndroidVersion) = compareValuesBy(this, other,
         AndroidVersion::major, AndroidVersion::minor, AndroidVersion::patch, AndroidVersion::beta)
 }
 
-internal fun androidVersion(name: String): AndroidVersion? {
+internal fun androidVersion(name: String, tag: String = "v$name"): AndroidVersion? {
     val version = versionPattern.matchEntire(name) ?: return null
     val (major, minor, patch, beta) = version.destructured
-    return AndroidVersion(name, major.toInt(), minor.toInt(), patch.toInt(), beta.toIntOrNull() ?: Int.MAX_VALUE)
+    return AndroidVersion(name, major.toInt(), minor.toInt(), patch.toInt(), beta.toIntOrNull() ?: Int.MAX_VALUE, tag)
 }
 
 internal fun androidReleaseNotes(lines: Sequence<String>, version: String): List<String> = lines
@@ -70,13 +76,18 @@ private fun latestAndroid(): AndroidVersion {
         return (0 until items.length()).mapNotNull { index ->
             val release = items.getJSONObject(index)
             val tag = release.optString("tag_name")
-            if (release.optBoolean("draft") || !tag.startsWith("android-v")) return@mapNotNull null
+            if (release.optBoolean("draft")) return@mapNotNull null
+            val rawVersion = when {
+                tag.startsWith("android-v") -> tag.removePrefix("android-v")
+                tag.startsWith("v") -> tag.removePrefix("v")
+                else -> return@mapNotNull null
+            }
             val assets = release.optJSONArray("assets") ?: return@mapNotNull null
             if ((0 until assets.length()).none {
                 val asset = assets.getJSONObject(it)
                 asset.optString("state") == "uploaded" && asset.optString("name").endsWith(".apk", true)
             }) return@mapNotNull null
-            androidVersion(tag.removePrefix("android-v"))
+            androidVersion(rawVersion, tag)
         }.maxOrNull() ?: error("Rilis Android belum ditemukan")
     } finally {
         connection.disconnect()
@@ -137,7 +148,7 @@ internal fun UpdateSettings() {
     if (update != null) {
         OutlinedButton({
             try {
-                val url = Uri.parse("${releasePage}android-v${update.name}")
+                val url = Uri.parse("$releasePage${update.tag}")
                 context.startActivity(Intent(Intent.ACTION_VIEW, url))
             } catch (_: ActivityNotFoundException) {
                 status = "Browser tidak tersedia untuk membuka GitHub."
