@@ -6,7 +6,7 @@ resolver = "2"
 version = "0.7.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/ncholis/muse-workspace"
+repository = "https://github.com/abnibsth/muse-workspace"
 
 # Tanpa info debug: hasil build jauh lebih kecil.
 [profile.dev]

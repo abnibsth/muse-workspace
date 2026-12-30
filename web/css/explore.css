@@ -5,14 +5,32 @@
 #products .hot .kind { color: var(--accent); }
 #premium-import-prompt { margin-top: 10px; }
 #skills-new {
-  position: absolute; right: 8px; top: 8px; width: 7px; height: 7px;
-  border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--tint);
+  position: absolute; right: 8px; top: 8px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--status-working);
 }
 #update {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; position: relative;
-  padding: 10px 15px; border: 1px solid var(--edge); border-radius: 12px; background: var(--tint);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px; position: relative;
+  padding: 12px 15px; border: 1px solid var(--edge); border-radius: var(--radius-card); background: var(--surface);
 }
 #update p { flex: 1 1 220px; padding-right: 30px; font-size: .9rem; color: var(--soft); }
 #update b { color: var(--ink); }
-#update .button { margin-right: 27px; }
+#update .update-actions { display: flex; align-items: center; gap: 8px; margin-right: 28px; flex-wrap: wrap; }
 #update .bare { position: absolute; top: 4px; right: 4px; width: 32px; min-height: 32px; }
+.update-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 32px; padding: 0 12px;
+  border-radius: var(--radius-btn); border: 1px solid var(--edge);
+  background: var(--surface); color: var(--ink);
+  font-size: .8rem; font-weight: 600; white-space: nowrap;
+}
+.update-pill:hover { background: var(--hover); border-color: var(--edge-strong); }
+.update-pill-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--status-ready); flex: 0 0 auto;
+}
+.update-notes {
+  margin: 4px 0 8px; padding: 10px 12px;
+  border: 1px solid var(--edge); border-radius: var(--radius-btn);
+  background: var(--surface); color: var(--soft);
+  font-size: .84rem; line-height: 1.5; white-space: pre-wrap; max-height: 180px; overflow: auto;
+}

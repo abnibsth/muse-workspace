@@ -8,8 +8,8 @@
 .page ul { display: grid; gap: 8px; }
 .page ul:empty { display: none; }
 .page li {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 13px;
-  border: 1px solid var(--edge); border-radius: 12px; background: var(--glass-strong);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 14px;
+  border: 1px solid var(--edge); border-radius: var(--radius-card); background: var(--glass-strong);
 }
 .page li > div { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .page li p { margin: 4px 0 0; font-size: .92rem; }
@@ -42,7 +42,7 @@
 #tasks li { flex-wrap: nowrap; gap: 10px; }
 .task-time {
   flex: none; min-width: 60px; text-align: center; padding: 6px 7px; border-radius: 7px;
-  background: var(--tint); color: var(--accent); font-size: .92rem; font-weight: 700;
+  background: var(--well); border: 1px solid var(--edge); color: var(--ink); font-size: .88rem; font-weight: 660;
 }
 #tasks .avatar { width: 34px; height: 34px; }
 #tasks .avatar i { display: none; }
@@ -91,11 +91,12 @@
 
 dialog {
   width: min(540px, calc(100vw - 24px)); max-height: calc(100dvh - 28px); padding: 22px;
-  border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--glass-strong); color: var(--ink);
-  box-shadow: inset 0 1px var(--shine), 0 24px 80px var(--shadow); overscroll-behavior: contain;
+  border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--glass-float); color: var(--ink);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px var(--shine), 0 24px 64px var(--shadow); overscroll-behavior: contain;
 }
 dialog:has(.skill-editor) { width: min(760px, calc(100vw - 24px)); }
-dialog::backdrop { background: rgb(12 23 39 / .54); backdrop-filter: blur(5px); }
+dialog::backdrop { background: light-dark(rgb(12 23 39 / .54), rgb(0 0 0 / .76)); backdrop-filter: blur(4px); }
 dialog h2 { margin-bottom: 12px; font-size: 1.4rem; }
 dialog textarea { min-height: 156px; resize: vertical; }
 .skill-editor { min-height: min(40dvh, 300px); font-family: ui-monospace, Consolas, monospace; line-height: 1.5; }
@@ -106,14 +107,16 @@ dialog button { white-space: normal; }
 .pick { max-height: 45dvh; overflow-y: auto; }
 #control-tip {
   position: fixed; inset: auto; max-width: min(255px, calc(100vw - 16px)); margin: 0; padding: 5px 9px;
-  border: 1px solid var(--edge); border-radius: 7px; background: var(--glass-strong); color: var(--ink);
+  border: 1px solid var(--edge); border-radius: 7px; background: var(--glass-float); color: var(--ink);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--surface-shadow); font-size: .8rem; pointer-events: none; overflow-wrap: anywhere;
 }
 #toast {
   position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); translate: -50% 6px; z-index: 6;
-  width: max-content; max-width: calc(100vw - 24px); padding: 11px 15px;
-  border: 1px solid var(--edge); border-radius: 12px; background: var(--glass-strong); color: var(--ink);
-  box-shadow: var(--surface-shadow); opacity: 0; pointer-events: none;
+  width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px;
+  border: 1px solid var(--edge); border-radius: var(--radius-control); background: var(--glass-float); color: var(--ink);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: 0 12px 32px var(--shadow); opacity: 0; pointer-events: none;
   overflow-wrap: anywhere; transition: opacity .18s, translate .18s var(--ease);
 }
 #toast.show { opacity: 1; translate: -50% 0; }

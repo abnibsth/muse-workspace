@@ -59,6 +59,10 @@
         <input id="board-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun di papan" autocomplete="off">
       </div>
       <select id="chat-switch" aria-label="Akun untuk chat" hidden></select>
+      <button type="button" id="update-pill" class="update-pill" hidden title="Pembaruan tersedia">
+        <span class="update-pill-dot" aria-hidden="true"></span>
+        <span id="update-pill-label">Update tersedia</span>
+      </button>
       <button class="bare desktop" id="fold" data-icon="fold" title="Sembunyikan daftar akun" aria-label="Sembunyikan daftar akun" aria-expanded="true" aria-controls="account-panel"></button>
       <button class="bare" id="change-theme" aria-label="Ganti tema"></button>
     </header>
@@ -100,7 +104,7 @@
             <span class="office-stat"><span class="dot"></span>Agen <strong id="office-stat-total">0</strong></span>
             <span class="office-stat ready"><span class="dot"></span>Siap <strong id="office-stat-ready">0</strong></span>
             <span class="office-stat working"><span class="dot"></span>Bekerja <strong id="office-stat-working">0</strong></span>
-            <span class="office-stat approval" id="office-stat-approval-wrap"><span class="dot"></span>Persetujuan <strong id="office-stat-approval">0</strong></span>
+            <button type="button" class="office-stat approval" id="office-stat-approval-wrap" title="Lihat permintaan persetujuan Muse"><span class="dot"></span>Persetujuan <strong id="office-stat-approval">0</strong></button>
           </div>
           <div class="office-top-actions office-glass">
             <button id="office-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
@@ -116,11 +120,13 @@
           <button id="office-zoom-in" data-icon="zoomIn" title="Perbesar tampilan" aria-label="Perbesar tampilan"></button>
           <span class="office-divider" aria-hidden="true"></span>
           <button id="office-reset-cam" data-icon="reset" title="Reset kamera" aria-label="Reset kamera"></button>
+          <button id="office-toggle-auto" data-icon="coffee" aria-pressed="true" title="Matikan aktivitas mandiri agen" aria-label="Matikan aktivitas mandiri agen"></button>
           <button id="office-toggle-anim" data-icon="motion" aria-pressed="false" title="Matikan animasi kantor" aria-label="Matikan animasi kantor"></button>
           <button id="office-fullscreen" data-icon="fullscreen" aria-pressed="false" title="Layar penuh" aria-label="Layar penuh"></button>
         </div>
 
         <aside class="office-detail" id="office-detail" aria-label="Detail agen Muse" hidden></aside>
+        <div class="office-approval-popover" id="office-approval-popover" role="dialog" aria-label="Permintaan persetujuan Muse" hidden></div>
 
         <div class="office-empty" id="office-empty" hidden>
           <div class="office-empty-card office-glass">
@@ -143,7 +149,10 @@
       </header>
       <div id="update" role="status" hidden>
         <p><b id="update-text"></b> <span id="update-now"></span></p>
-        <a class="button" href="https://github.com/ncholis/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer">Unduh update</a>
+        <div class="update-actions">
+          <button type="button" class="primary" id="update-apply" data-icon="download" hidden>Update sekarang</button>
+          <a class="button" id="update-release-link" href="https://github.com/abnibsth/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer">Halaman rilis</a>
+        </div>
         <button class="bare" id="update-close" data-icon="close" aria-label="Tutup saran update" title="Tutup"></button>
       </div>
       <dl class="overview" aria-label="Ringkasan akun">
@@ -306,7 +315,7 @@
         <div id="theme-picks" role="group" aria-label="Tema"></div>
         <select id="theme" hidden>
           <option value="light">Glass Light</option>
-          <option value="dark">Glass Dark</option>
+          <option value="dark">Obsidian Black</option>
           <option value="light dark">System</option>
         </select>
       </section>
@@ -319,6 +328,11 @@
           <option value="off">Mati</option>
         </select>
         <p id="motion-note"></p>
+      </section>
+      <section class="setting">
+        <h3>Kantor Virtual</h3>
+        <label class="check"><input type="checkbox" id="office-autonomous" checked> Aktifkan aktivitas mandiri agen saat tidak sedang bekerja</label>
+        <p>Agen yang sedang siap akan berjalan santai, membuat kopi, membaca, bermain, atau mengobrol secara visual tanpa mengirim pesan atau memakai kuota Muse.</p>
       </section>
       <section class="setting">
         <h3>Notifikasi</h3>
@@ -335,8 +349,13 @@
       <h2 id="connections-title">Koneksi dan data</h2>
       <section class="setting">
         <h3>Versi aplikasi</h3>
-        <p id="version"></p>
-        <a class="button" id="version-link" href="https://github.com/ncholis/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Unduh update</a>
+        <p id="version" role="status"></p>
+        <p id="version-notes" class="update-notes" hidden></p>
+        <div class="row">
+          <button type="button" class="primary" id="version-apply" data-icon="download" hidden>Update sekarang</button>
+          <button type="button" id="version-check" data-icon="refresh">Periksa pembaruan</button>
+          <a class="button" id="version-link" href="https://github.com/abnibsth/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Halaman rilis</a>
+        </div>
       </section>
       <section class="setting">
         <h3>Perangkat terhubung</h3>

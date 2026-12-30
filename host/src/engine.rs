@@ -145,4 +145,6 @@ pub trait Engine: Send + Sync + 'static {
     fn remove(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
     fn cookies(&self, id: &str) -> impl Future<Output = Reply<Vec<SavedCookie>>> + Send;
     fn set_cookies(&self, id: &str, cookies: Vec<SavedCookie>) -> impl Future<Output = Reply<()>> + Send;
+    /// Meminta aplikasi tray keluar secara bersih (dipakai setelah installer update siap berjalan).
+    fn request_exit(&self) {}
 }

@@ -1,5 +1,5 @@
 // Menyimpan tampilan saja agar aplikasi tetap terbuka saat laptop mati. /api/ tidak pernah disimpan.
-const CACHE = 'mw-6';
+const CACHE = 'mw-17';
 const FILES = [
   '/',
   '/app.js',
@@ -9,21 +9,33 @@ const FILES = [
   '/icon-192.png',
   '/icon-512.png',
   '/icon-dark.png',
+  '/Virtual-AI-Office-Landscape/office-landscape.png',
+  '/Virtual-AI-Office-Landscape/map-guide.json',
+  '/Virtual-AI-Office-Duplex/office-duplex.png',
+  '/Virtual-AI-Office-Duplex/map-guide.json',
   '/office-map.jpg',
-  '/Office-Casual-Characters-V3/manifest.json',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-01-kai.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-02-maya.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-03-raka.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-04-mira.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-05-nina.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-06-arman.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-07-luna.png',
-  '/Office-Casual-Characters-V3/characters/runtime/agent-08-sami.png',
+  '/Office-Casual-Animation-V4/manifest.json',
+  '/Office-Casual-Animation-V4/assets/characters/agent-01-kai/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-01-kai/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-02-maya/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-02-maya/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-03-raka/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-03-raka/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-04-mira/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-04-mira/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-05-nina/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-05-nina/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-06-arman/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-06-arman/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-07-luna/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-07-luna/portrait.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-08-sami/spritesheet.png',
+  '/Office-Casual-Animation-V4/assets/characters/agent-08-sami/portrait.png',
 ];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const old of ['mw-1', 'mw-2', 'mw-3', 'mw-4', 'mw-5']) {
+  for (const old of ['mw-1', 'mw-2', 'mw-3', 'mw-4', 'mw-5', 'mw-6', 'mw-7', 'mw-8', 'mw-9', 'mw-10', 'mw-11', 'mw-12', 'mw-13', 'mw-14', 'mw-15', 'mw-16']) {
     await caches.delete(old);
   }
   await self.clients.claim();

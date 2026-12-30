@@ -75,7 +75,7 @@ setMode(mode);
 $('retry').onclick = start;
 for (const b of document.querySelectorAll('nav button:not(#open-tasks)')) b.onclick = () => go(b.dataset.tab);
 document.addEventListener('visibilitychange', () => { resumeLive(); pollGroup(); refreshStale(); if (!document.hidden && document.body.dataset.screen === 'siap') { loadProducts(); checkUpdate(); } });
-window.addEventListener('focus', refreshUnread);
+window.addEventListener('focus', () => { refreshUnread(); loadGlance(); });
 window.addEventListener('hashchange', () => { if (location.hash) start(); });
 wide.addEventListener('change', () => go(document.body.dataset.tab));
 setInterval(refreshStale, 60000);

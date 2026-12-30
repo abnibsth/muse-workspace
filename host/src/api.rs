@@ -3,6 +3,7 @@ use crate::{
     engine::{Engine, EngineError},
     groups,
     net::{self, Plan, Route, Routes, WireGuard},
+    updater,
     view::{Event, View},
 };
 use axum::{
@@ -41,7 +42,7 @@ use std::{
 pub const PORT: u16 = 7878;
 const LOCAL_HOSTS: [&str; 2] = ["localhost:7878", "127.0.0.1:7878"];
 const COOKIE: &str = "mw";
-const CSP: &str = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json https://api.github.com/repos/ncholis/muse-workspace/releases/latest; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/abnibsth/muse-workspace/main/produk.json https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json https://api.github.com/repos/abnibsth/muse-workspace/releases/latest; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 type Shared<E> = State<Arc<App<E>>>;
 pub type Outcome<T = Json<Value>> = Result<T, Failure>;
@@ -123,8 +124,46 @@ pub struct App<E> {
     peers: Mutex<HashMap<String, Value>>,
     /// Akun yang avatarnya sudah disalin sejak aplikasi dibuka.
     avatars: Mutex<std::collections::HashSet<String>>,
+    /// Pekerjaan aktif sisi server (pengiriman chat / giliran grup) per akun.
+    active_work: Mutex<HashMap<String, Vec<String>>>,
+    /// Permintaan persetujuan yang sedang diproses agar tidak terjadi double submission.
+    in_flight_approvals: Mutex<std::collections::HashSet<String>>,
     /// Dipegang selama pengaturan VPN diterapkan.
     applying: tokio::sync::Mutex<()>,
+    /// Cache hasil pemeriksaan rilis resmi agar tidak memboroskan kuota API GitHub.
+    update_cache: Mutex<Option<updater::UpdateInfo>>,
+    /// Mencegah dua proses pemasangan pembaruan berjalan bersamaan.
+    updating: tokio::sync::Mutex<()>,
+}
+
+/// Menjaga satu permintaan persetujuan agar hanya bisa diproses sekali pada satu waktu.
+struct ApprovalGuard<'a, E: Engine> {
+    app: &'a App<E>,
+    key: String,
+}
+
+impl<E: Engine> Drop for ApprovalGuard<'_, E> {
+    fn drop(&mut self) {
+        self.app.in_flight_approvals.lock().unwrap().remove(&self.key);
+    }
+}
+
+/// Menandai akun sedang menjalankan tugas di server dan otomatis dibersihkan saat selesai/dibatalkan.
+pub struct WorkGuard<'a, E: Engine> {
+    app: &'a App<E>,
+    account_id: String,
+}
+
+impl<E: Engine> Drop for WorkGuard<'_, E> {
+    fn drop(&mut self) {
+        let mut active = self.app.active_work.lock().unwrap();
+        if let Some(items) = active.get_mut(&self.account_id) {
+            items.pop();
+            if items.is_empty() {
+                active.remove(&self.account_id);
+            }
+        }
+    }
 }
 
 impl<E: Engine> App<E> {
@@ -146,8 +185,18 @@ impl<E: Engine> App<E> {
             unread: Mutex::default(),
             peers: Mutex::default(),
             avatars: Mutex::default(),
+            active_work: Mutex::default(),
+            in_flight_approvals: Mutex::default(),
             applying: tokio::sync::Mutex::default(),
+            update_cache: Mutex::default(),
+            updating: tokio::sync::Mutex::default(),
         }))
+    }
+
+    /// Mencatat pekerjaan backend aktif (send_chat / grup) agar status Beranda & Akun sinkron seketika.
+    pub fn begin_work(&self, id: &str, label: impl Into<String>) -> WorkGuard<'_, E> {
+        self.active_work.lock().unwrap().entry(id.into()).or_default().push(label.into());
+        WorkGuard { app: self, account_id: id.into() }
     }
 
     /// Kode baru menggantikan kode sebelumnya.
@@ -358,6 +407,8 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/skills/scan", post(scan_skills))
         .route("/prompts/{id}", put(edit_prompt).delete(remove_prompt))
         .route("/settings", patch(edit_settings))
+        .route("/update/check", get(check_update))
+        .route("/update/apply", post(apply_update))
         .route("/network", put(edit_network))
         .route("/network/test", post(test_network))
         .route("/network/install", post(install_vpn))
@@ -430,8 +481,10 @@ async fn require_device<E: Engine>(State(app): Shared<E>, mut request: Request, 
     let local = request.extensions().get::<IsLocal>().is_some_and(|l| l.0);
     // Agen menjalankan program dan memegang kunci API, dan pemindaian membaca folder laptop.
     let path = request.uri().path();
-    let sensitive =
-        matches!(path, "/pairing" | "/backup" | "/restore" | "/agents" | "/skills/scan" | "/network");
+    let sensitive = matches!(
+        path,
+        "/pairing" | "/backup" | "/restore" | "/agents" | "/skills/scan" | "/network" | "/update/apply"
+    );
     let account_vpn = path.starts_with("/accounts/") && path.contains("/network");
     if (sensitive || account_vpn || path.starts_with("/agents/") || path.starts_with("/network/")) && !local {
         return Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop").into_response();
@@ -747,6 +800,9 @@ async fn read_actions<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) 
 
 #[derive(Deserialize)]
 struct ActionClick {
+    /// ID unik permintaan persetujuan dari glance/actions untuk mencegah salah target & kedaluwarsa.
+    #[serde(default)]
+    id: String,
     /// Judul kartu persetujuan; kosong untuk saran balasan.
     #[serde(default)]
     title: String,
@@ -760,7 +816,7 @@ struct ActionClick {
     here: bool,
 }
 
-/// Menekan tombol Muse atas pilihan pemilik di kolom grup.
+/// Menekan tombol Muse atas pilihan pemilik (tidak pernah auto-approve).
 async fn click_action<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,
@@ -769,7 +825,27 @@ async fn click_action<E: Engine>(
     app.account(&id)?;
     let click = match body.stop {
         true => json!({ "stop": true }),
-        false => json!({ "title": body.title, "label": required(&body.label, 200)? }),
+        false => {
+            let label = required(&body.label, 200)?;
+            let mut obj = serde_json::Map::new();
+            if !body.id.trim().is_empty() {
+                obj.insert("id".into(), Value::String(body.id.trim().to_string()));
+            }
+            obj.insert("title".into(), Value::String(body.title.clone()));
+            obj.insert("label".into(), Value::String(label));
+            Value::Object(obj)
+        }
+    };
+    let _approval_guard = if !body.stop && (!body.id.trim().is_empty() || !body.title.trim().is_empty()) {
+        let req_key = if !body.id.trim().is_empty() { body.id.trim() } else { body.title.trim() };
+        let key = format!("{id}:{req_key}");
+        let mut set = app.in_flight_approvals.lock().unwrap();
+        if !set.insert(key.clone()) {
+            return Err(Failure::new(StatusCode::CONFLICT, "persetujuan_sedang_diproses"));
+        }
+        Some(ApprovalGuard { app: &app, key })
+    } else {
+        None
     };
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
@@ -933,7 +1009,31 @@ async fn pip<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcom
 }
 
 async fn glance<E: Engine>(State(app): Shared<E>) -> Json<Value> {
-    Json(Value::Object(app.engine.glance().await.into_iter().collect()))
+    let mut map: serde_json::Map<String, Value> = app.engine.glance().await.into_iter().collect();
+    let server_work: Vec<(String, String)> = {
+        let active = app.active_work.lock().unwrap();
+        active
+            .iter()
+            .filter_map(|(id, labels)| labels.last().map(|l| (id.clone(), l.clone())))
+            .collect()
+    };
+    for (id, label) in server_work {
+        let entry = map.entry(id).or_insert_with(|| json!({ "ok": true, "approvals": [], "last": "" }));
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("ok".into(), Value::Bool(true));
+            obj.insert("working".into(), Value::Bool(true));
+            if obj.get("activeTask").and_then(Value::as_str).unwrap_or("").is_empty() {
+                obj.insert("activeTask".into(), Value::String(label.clone()));
+            }
+            if obj.get("last").and_then(Value::as_str).unwrap_or("").is_empty() {
+                obj.insert("last".into(), Value::String(label));
+            }
+            if obj.get("source").is_none() || obj.get("source") == Some(&Value::Null) {
+                obj.insert("source".into(), Value::String("workspace".into()));
+            }
+        }
+    }
+    Json(Value::Object(map))
 }
 
 async fn refresh<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome<Json<Account>> {
@@ -991,6 +1091,7 @@ async fn send_chat<E: Engine>(
     let skill = app.skill(body.skill_id.as_deref())?;
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
+    let _work = app.begin_work(&id, "Mengirim pesan ke Muse");
     app.note_login(&id, app.engine.send(&id, &skills::compose(skill.as_ref(), &text)).await)?;
     done()
 }
@@ -1771,6 +1872,80 @@ async fn restore<E: Engine>(State(app): Shared<E>, Json(body): Json<RestoreBody>
         restored += usize::from(app.engine.set_cookies(&id, cookies).await.is_ok());
     }
     Ok(Json(json!({ "accounts": count, "sessions": restored })))
+}
+
+#[derive(Deserialize)]
+struct UpdateCheckQuery {
+    #[serde(default)]
+    force: bool,
+}
+
+const UPDATE_CACHE_MS: i64 = 15 * 60 * 1000;
+
+async fn check_update<E: Engine>(
+    State(app): Shared<E>,
+    Query(query): Query<UpdateCheckQuery>,
+) -> Outcome {
+    let in_progress = app.updating.try_lock().is_err();
+    if !query.force {
+        if let Some(cached) = app.update_cache.lock().unwrap().clone() {
+            if now_ms() - cached.checked_at_ms < UPDATE_CACHE_MS {
+                let mut val = serde_json::to_value(cached).unwrap_or_default();
+                if let Some(obj) = val.as_object_mut() {
+                    obj.insert("in_progress".into(), json!(in_progress));
+                }
+                return Ok(Json(val));
+            }
+        }
+    }
+    let info = updater::fetch_latest()
+        .await
+        .map_err(|code| Failure::new(StatusCode::BAD_GATEWAY, code))?;
+    *app.update_cache.lock().unwrap() = Some(info.clone());
+    let mut val = serde_json::to_value(info).unwrap_or_default();
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("in_progress".into(), json!(in_progress));
+    }
+    Ok(Json(val))
+}
+
+async fn apply_update<E: Engine>(State(app): Shared<E>) -> Outcome {
+    let _guard = app
+        .updating
+        .try_lock()
+        .map_err(|_| Failure::new(StatusCode::CONFLICT, "sedang_memperbarui"))?;
+
+    let info = updater::fetch_latest()
+        .await
+        .map_err(|code| Failure::new(StatusCode::BAD_GATEWAY, code))?;
+    *app.update_cache.lock().unwrap() = Some(info.clone());
+
+    if !info.available {
+        return Err(Failure::new(StatusCode::CONFLICT, "sudah_terbaru"));
+    }
+    if !info.can_apply {
+        return Err(Failure::new(StatusCode::CONFLICT, "installer_tidak_tersedia"));
+    }
+
+    let installer = updater::download_and_stage(&info)
+        .await
+        .map_err(|code| match code {
+            "sudah_terbaru" | "installer_tidak_tersedia" => Failure::new(StatusCode::CONFLICT, code),
+            "waktu_habis" => Failure::new(StatusCode::GATEWAY_TIMEOUT, code),
+            _ => Failure::new(StatusCode::BAD_GATEWAY, code),
+        })?;
+
+    updater::spawn_installer_and_relaunch(&installer, std::process::id())
+        .map_err(|code| Failure::new(StatusCode::INTERNAL_SERVER_ERROR, code))?;
+
+    let version = info.latest.clone().unwrap_or_default();
+    let app_exit = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        app_exit.engine.request_exit();
+    });
+
+    Ok(Json(json!({ "ok": true, "version": version, "restarting": true })))
 }
 
 async fn page(request: Request) -> Response {

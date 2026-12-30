@@ -107,26 +107,213 @@ function accountRow(a) {
   return row;
 }
 
-const stopReply = (id) => api('POST', `/accounts/${id}/actions/click`, { stop: true, here: true });
+const stopReply = async (id) => {
+  const res = await api('POST', `/accounts/${id}/actions/click`, { stop: true, here: true });
+  clearWorkingImmediately(id);
+  loadGlance();
+  return res;
+};
 
-/** Isi halaman Muse yang sedang terbuka, per akun. */
+/**
+ * Satu sumber status real-time Muse per akun untuk seluruh halaman (Beranda, Akun, Chat, Grup, Tugas).
+ * Dilindungi dari polling yang terlambat/gagal sesaat agar status Working tidak berkedip ke Idle.
+ */
 let glance = {};
 let glanceTimer;
+let glanceInFlight = false;
+let glanceNeedsFollowup = false;
+const workingIdleStreak = new Map(); // accountId -> consecutive explicit working:false reads
+const workingMissStreak = new Map(); // accountId -> consecutive missing/late polls while working
+const approvalFirstSeen = new Map(); // `${accountId}:${requestId}` -> timestampMs
+
+function normalizeApprovalEntry(accountId, raw, now = Date.now()) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = String(raw.title || 'Permintaan persetujuan Muse').trim();
+  const detail = String(raw.detail || '').trim();
+  const buttons = Array.isArray(raw.buttons) ? raw.buttons.map((b) => String(b || '').trim()).filter(Boolean) : [];
+  const source = raw.source || (buttons.length ? 'inline' : 'background_review');
+  const actionable = raw.actionable !== undefined ? Boolean(raw.actionable && buttons.length) : (source === 'inline' && buttons.length > 0);
+  const id = String(raw.id || `${source}:${title}|${detail}|${buttons.join('|')}`).trim();
+  const seenKey = `${accountId}:${id}`;
+  let requestedAtMs = Number(raw.requestedAtMs) || approvalFirstSeen.get(seenKey);
+  if (!requestedAtMs) {
+    requestedAtMs = now;
+    approvalFirstSeen.set(seenKey, requestedAtMs);
+  }
+  return { id, accountId, title, detail, buttons, source, actionable, requestedAtMs };
+}
+
+function normalizeApprovalsForAccount(accountId, list, now = Date.now()) {
+  if (!Array.isArray(list) || !list.length) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const item = normalizeApprovalEntry(accountId, raw, now);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+}
+
+function pruneApprovalTimestamps(merged) {
+  const activeKeys = new Set();
+  for (const [id, entry] of Object.entries(merged || {})) {
+    for (const req of entry?.approvals || []) {
+      activeKeys.add(`${id}:${req.id}`);
+    }
+  }
+  for (const key of [...approvalFirstSeen.keys()]) {
+    if (!activeKeys.has(key)) approvalFirstSeen.delete(key);
+  }
+}
+
+function dismissApprovalLocally(accountId, requestId) {
+  const cur = glance[accountId];
+  if (!cur || !Array.isArray(cur.approvals)) return;
+  const remaining = cur.approvals.filter((a) => a.id !== requestId);
+  approvalFirstSeen.delete(`${accountId}:${requestId}`);
+  glance = {
+    ...glance,
+    [accountId]: { ...cur, approvals: remaining },
+  };
+  renderBoard();
+  window.syncOffice?.();
+}
+
+function clearWorkingImmediately(id) {
+  workingIdleStreak.delete(id);
+  workingMissStreak.delete(id);
+  if (glance[id]) {
+    glance[id] = { ...glance[id], working: false, activeTask: null };
+    renderBoard();
+    window.syncOffice?.();
+  }
+}
+
+function mergeGlanceSnapshot(next) {
+  const merged = {};
+  const loggedInIds = new Set(state.accounts.filter((a) => a.logged_in).map((a) => a.id));
+  const allIds = new Set([...Object.keys(glance), ...Object.keys(next || {})]);
+
+  const now = Date.now();
+  for (const id of allIds) {
+    const prev = glance[id];
+    const freshRaw = next?.[id];
+    const fresh = freshRaw
+      ? { ...freshRaw, approvals: normalizeApprovalsForAccount(id, freshRaw.approvals, now) }
+      : null;
+
+    if (fresh) {
+      workingMissStreak.delete(id);
+      const hasApproval = Boolean(fresh.approvals?.length);
+      if (fresh.working || hasApproval) {
+        workingIdleStreak.delete(id);
+        merged[id] = fresh;
+      } else if (prev?.working && loggedInIds.has(id)) {
+        // Butuh 2 konfirmasi non-working berturut-turut agar transisi antar-langkah tool Muse tidak memutus status kerja.
+        const streak = (workingIdleStreak.get(id) || 0) + 1;
+        if (streak < 2) {
+          workingIdleStreak.set(id, streak);
+          merged[id] = {
+            ...fresh,
+            working: true,
+            activeTask: fresh.activeTask || prev.activeTask || null,
+            last: fresh.last || prev.last || '',
+          };
+        } else {
+          workingIdleStreak.delete(id);
+          merged[id] = fresh;
+        }
+      } else {
+        workingIdleStreak.delete(id);
+        merged[id] = fresh;
+      }
+    } else if (prev?.working && loggedInIds.has(id)) {
+      // WebView sesaat tidak merespons / polling terlambat -> pertahankan working hingga 3 siklus (~6 detik).
+      const miss = (workingMissStreak.get(id) || 0) + 1;
+      if (miss <= 3) {
+        workingMissStreak.set(id, miss);
+        merged[id] = prev;
+      } else {
+        workingMissStreak.delete(id);
+        workingIdleStreak.delete(id);
+      }
+    } else if (prev && loggedInIds.has(id) && prev.last) {
+      // Pertahankan ringkasan percakapan terakhir jika slot sedang sementara tidak terbaca.
+      merged[id] = { ...prev, working: false, approvals: [] };
+    }
+  }
+  pruneApprovalTimestamps(merged);
+  return merged;
+}
+
+function syncGlanceFromChat(id, chat) {
+  if (!id || !chat) return;
+  const prev = glance[id] || { ok: true, approvals: [], last: '' };
+  const lastAssistant = [...(chat.messages || [])].reverse().find((m) => m.role !== 'user');
+  const nextApprovals = chat.pending_approval
+    ? (prev.approvals?.length
+      ? prev.approvals
+      : normalizeApprovalsForAccount(id, [{
+          id: `chat:${id}:pending`,
+          title: 'Muse menunggu persetujuan Anda.',
+          detail: 'Buka tampilan Muse untuk meninjau dan merespons tindakan yang diminta.',
+          buttons: [],
+          source: 'chat_fallback',
+          actionable: false,
+        }]))
+    : [];
+  const nextEntry = {
+    ...prev,
+    ok: true,
+    working: Boolean(chat.working),
+    approvals: nextApprovals,
+    last: lastAssistant?.text?.slice(0, 160) || prev.last || '',
+  };
+  if (nextEntry.working || nextApprovals.length) {
+    workingIdleStreak.delete(id);
+    workingMissStreak.delete(id);
+  }
+  const nextMap = { ...glance, [id]: nextEntry };
+  if (JSON.stringify(nextMap) !== JSON.stringify(glance)) {
+    glance = nextMap;
+    renderBoard();
+    window.syncOffice?.();
+  }
+}
+
 async function loadGlance() {
   clearTimeout(glanceTimer);
-  const tab = document.body.dataset.tab;
-  if (document.body.dataset.screen !== 'siap' || (tab !== 'akun' && tab !== 'beranda') || document.visibilityState !== 'visible') return;
+  if (document.body.dataset.screen !== 'siap' || document.visibilityState !== 'visible') return;
+  if (glanceInFlight) {
+    glanceNeedsFollowup = true;
+    return;
+  }
+  glanceInFlight = true;
   try {
-    const next = await api('GET', '/glance');
+    const raw = await api('GET', '/glance');
+    const next = mergeGlanceSnapshot(raw);
     if (JSON.stringify(next) !== JSON.stringify(glance)) {
       glance = next;
       renderBoard();
       window.syncOffice?.();
     }
-  } catch {}
-  glanceTimer = setTimeout(loadGlance, 4000);
+  } catch {
+    // Jangan ubah status bekerja menjadi idle saat polling gagal atau terlambat.
+  } finally {
+    glanceInFlight = false;
+    if (glanceNeedsFollowup) {
+      glanceNeedsFollowup = false;
+      glanceTimer = setTimeout(loadGlance, 350);
+    } else if (document.body.dataset.screen === 'siap' && document.visibilityState === 'visible') {
+      glanceTimer = setTimeout(loadGlance, 2000);
+    }
+  }
 }
-document.addEventListener('visibilitychange', loadGlance);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') loadGlance();
+});
 
 function stationStatus(a, remaining, seen) {
   const count = unreadAccounts[a.id]?.count;
@@ -160,12 +347,12 @@ function station(a, index, f, seen, [tone, label]) {
       h('p', { textContent: says || (writing ? 'Muse sedang menyiapkan balasan.' : 'Belum ada percakapan yang terbaca.'), title: says || '' })),
     h('div', { className: 'station-footer' }, networkChip(a),
       h('div', { className: 'station-actions' },
-        ...(request ? request.buttons.map((text, i) => h('button', {
+        ...(request && request.actionable && request.buttons.length ? request.buttons.map((text, i) => h('button', {
           className: i ? '' : 'answer', textContent: text,
           onclick: guard(async () => {
-            await api('POST', `/accounts/${a.id}/actions/click`, { title: request.title, label: text, here: true });
-            delete glance[a.id];
-            renderBoard();
+            await api('POST', `/accounts/${a.id}/actions/click`, { id: request.id, title: request.title, label: text, here: true });
+            dismissApprovalLocally(a.id, request.id);
+            loadGlance();
           }),
         })) : writing ? [h('button', { textContent: 'Hentikan', onclick: guard(() => stopReply(a.id)) })] : []),
         state.local && a.logged_in ? h('button', {

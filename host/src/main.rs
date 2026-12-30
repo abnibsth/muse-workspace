@@ -10,6 +10,7 @@ mod groups;
 mod muse;
 mod net;
 mod relay;
+mod updater;
 mod view;
 
 use api::{App, PORT};

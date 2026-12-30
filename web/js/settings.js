@@ -46,7 +46,7 @@ const oldTheme = localStorage.getItem('tema');
 const themePreference = ({ nila: 'dark', meja: 'light' })[oldTheme] ?? oldTheme;
 $('theme').value = [...$('theme').options].some((o) => o.value === themePreference) ? themePreference : 'light dark';
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const SWATCHES = { 'light dark': ['#242832', '#e7ecf3', '#86a4d5'], light: ['#d8e3f2', '#f3f6fb', '#466b9e'], dark: ['#303748', '#1a202b', '#a7caff'] };
+const SWATCHES = { 'light dark': ['#0a0a0a', '#e7ecf3', '#ffffff'], light: ['#d8e3f2', '#f3f6fb', '#23446b'], dark: ['#0a0a0a', '#000000', '#ffffff'] };
 $('theme-picks').replaceChildren(...[...$('theme').options].map((o) => {
   const preview = h('i');
   ['--a', '--b', '--c'].forEach((name, i) => preview.style.setProperty(name, SWATCHES[o.value][i]));
@@ -57,12 +57,13 @@ function applyTheme() {
   for (const b of $('theme-picks').children) b.ariaPressed = String(b.value === theme);
   document.documentElement.style.colorScheme = theme;
   const dark = theme === 'dark' || (theme === 'light dark' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const button = $('change-theme');
   button.dataset.next = dark ? 'light' : 'dark';
   button.replaceChildren(icon(dark ? 'light' : 'dark'));
   button.ariaLabel = button.title = dark ? 'Gunakan tema terang' : 'Gunakan tema gelap';
   $('favicon').href = dark ? '/icon-dark.png' : '/icon-192.png';
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#11151e' : '#e7ecf3';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#e7ecf3';
   window.onOfficePrefsChange?.();
 }
 systemDark.addEventListener('change', applyTheme);
@@ -85,6 +86,15 @@ $('motion').value = localStorage.getItem('gerak') ?? 'system';
 $('motion').onchange = () => { localStorage.setItem('gerak', $('motion').value); applyMotion(); };
 calm.addEventListener('change', applyMotion);
 applyMotion();
+
+const autoBox = $('office-autonomous');
+if (autoBox) {
+  autoBox.checked = localStorage.getItem('mw_office_autonomous') !== 'off';
+  autoBox.onchange = () => {
+    localStorage.setItem('mw_office_autonomous', autoBox.checked ? 'on' : 'off');
+    window.onOfficePrefsChange?.();
+  };
+}
 
 function renderVpn() {
   const n = state.network;

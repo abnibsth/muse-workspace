@@ -1,34 +1,116 @@
-// --- Virtual AI Office: V3 Asset Loader, Manifest Registry & Animation Controller ---
-// Menggunakan aset original peta kantor (/office-map.jpg) dan karakter V3 (/Office-Casual-Characters-V3/).
+// --- Virtual AI Office: V4 Articulated Spritesheet Loader, ClipPlayer & Manifest Registry ---
+// Menggunakan peta kantor landscape dua lantai (/Virtual-AI-Office-Landscape/office-landscape.png)
+// dengan fallback portrait Duplex (/Virtual-AI-Office-Duplex/office-duplex.png) dan /office-map.jpg.
 
 const OfficeSprites = (() => {
-  const MAP_URL = '/office-map.jpg';
-  const PACK_BASE = '/Office-Casual-Characters-V3';
+  const MAP_URL = '/Virtual-AI-Office-Landscape/office-landscape.png';
+  const FALLBACK_MAP_URL = '/Virtual-AI-Office-Duplex/office-duplex.png';
+  const LEGACY_FALLBACK_MAP_URL = '/office-map.jpg';
+  const PACK_BASE = '/Office-Casual-Animation-V4';
   const MANIFEST_URL = `${PACK_BASE}/manifest.json`;
+  const DISPLAY_SCALE = 0.36;
 
-  // Fallback sinkron persis mengikuti manifest.json V3 agar UI tidak kosong saat manifest masih dimuat.
+  const STATES = Object.freeze({
+    IDLE: 'idle',
+    WALK: 'walk',
+    SITTING_DOWN: 'sitting_down',
+    WORKING: 'working',
+    SEATED_IDLE: 'seated_idle',
+    STANDING_UP: 'standing_up',
+    OFFLINE: 'offline',
+  });
+
+  const DIRECTIONS = Object.freeze(['down', 'up', 'left', 'right']);
+
+  const DEFAULT_ANIMATIONS = {
+    idle_down: { frames: [1], fps: 1, loop: false, flipX: false },
+    idle_right: { frames: [5], fps: 1, loop: false, flipX: false },
+    idle_left: { frames: [5], fps: 1, loop: false, flipX: true },
+    idle_up: { frames: [12], fps: 1, loop: false, flipX: false },
+    walk_down: { frames: [0, 1, 2, 3], fps: 8, loop: true, flipX: false },
+    walk_right: { frames: [4, 5, 6, 7], fps: 8, loop: true, flipX: false },
+    walk_left: { frames: [4, 5, 6, 7], fps: 8, loop: true, flipX: true },
+    walk_up: { frames: [8, 9, 10, 11], fps: 8, loop: true, flipX: false },
+    sit_down: { frames: [12, 13, 14], fps: 5, loop: false, flipX: false },
+    working: { frames: [14, 15], fps: 4, loop: true, flipX: false },
+    stand_up: { frames: [14, 13, 12], fps: 5, loop: false, flipX: false },
+  };
+
+  // Fallback sinkron persis mengikuti Office-Casual-Animation-V4/manifest.json.
   const DEFAULT_MANIFEST = {
-    version: 3,
-    style: 'Office smart casual retro pixel art',
-    assetType: 'static front-facing portraits',
-    animationFrames: false,
-    origin: [0.5, 0.958],
+    version: 4,
+    assetType: 'generated articulated pixel-character sprite sheets',
+    frameWidth: 96,
+    frameHeight: 144,
+    columns: 4,
+    rows: 4,
+    origin: [0.5, 138 / 144],
+    recommendedDisplayScale: 0.55,
+    animations: DEFAULT_ANIMATIONS,
     characters: [
-      { id: 'agent-01-kai', name: 'Kai', suggestedRole: 'Developer', master: 'characters/master/agent-01-kai.png', runtime: 'characters/runtime/agent-01-kai.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-02-maya', name: 'Maya', suggestedRole: 'Researcher', master: 'characters/master/agent-02-maya.png', runtime: 'characters/runtime/agent-02-maya.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-03-raka', name: 'Raka', suggestedRole: 'Creative Director', master: 'characters/master/agent-03-raka.png', runtime: 'characters/runtime/agent-03-raka.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-04-mira', name: 'Mira', suggestedRole: 'Designer', master: 'characters/master/agent-04-mira.png', runtime: 'characters/runtime/agent-04-mira.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-05-nina', name: 'Nina', suggestedRole: 'Content Creator', master: 'characters/master/agent-05-nina.png', runtime: 'characters/runtime/agent-05-nina.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-06-arman', name: 'Arman', suggestedRole: 'Project Manager', master: 'characters/master/agent-06-arman.png', runtime: 'characters/runtime/agent-06-arman.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-07-luna', name: 'Luna', suggestedRole: 'Operations', master: 'characters/master/agent-07-luna.png', runtime: 'characters/runtime/agent-07-luna.png', frameWidth: 96, frameHeight: 144 },
-      { id: 'agent-08-sami', name: 'Sami', suggestedRole: 'Analyst', master: 'characters/master/agent-08-sami.png', runtime: 'characters/runtime/agent-08-sami.png', frameWidth: 96, frameHeight: 144 },
+      { id: 'agent-01-kai', name: 'kai', suggestedRole: 'Developer', spritesheet: 'assets/characters/agent-01-kai/spritesheet.png', portrait: 'assets/characters/agent-01-kai/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-02-maya', name: 'maya', suggestedRole: 'Researcher', spritesheet: 'assets/characters/agent-02-maya/spritesheet.png', portrait: 'assets/characters/agent-02-maya/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-03-raka', name: 'raka', suggestedRole: 'Creative Director', spritesheet: 'assets/characters/agent-03-raka/spritesheet.png', portrait: 'assets/characters/agent-03-raka/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-04-mira', name: 'mira', suggestedRole: 'Designer', spritesheet: 'assets/characters/agent-04-mira/spritesheet.png', portrait: 'assets/characters/agent-04-mira/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-05-nina', name: 'nina', suggestedRole: 'Content Creator', spritesheet: 'assets/characters/agent-05-nina/spritesheet.png', portrait: 'assets/characters/agent-05-nina/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-06-arman', name: 'arman', suggestedRole: 'Project Manager', spritesheet: 'assets/characters/agent-06-arman/spritesheet.png', portrait: 'assets/characters/agent-06-arman/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-07-luna', name: 'luna', suggestedRole: 'Operations', spritesheet: 'assets/characters/agent-07-luna/spritesheet.png', portrait: 'assets/characters/agent-07-luna/portrait.png', animations: DEFAULT_ANIMATIONS },
+      { id: 'agent-08-sami', name: 'sami', suggestedRole: 'Analyst', spritesheet: 'assets/characters/agent-08-sami/spritesheet.png', portrait: 'assets/characters/agent-08-sami/portrait.png', animations: DEFAULT_ANIMATIONS },
     ],
   };
+
+  /**
+   * Pure idempotent ClipPlayer (selaras dengan Office-Casual-Animation-V4/animation-helper.mjs).
+   * Memanggil setClip() dengan nama klip yang sama tidak mereset elapsed time.
+   */
+  class ClipPlayer {
+    constructor(clips, initial = 'idle_down') {
+      this.clips = clips;
+      this.name = initial;
+      this.elapsed = 0;
+      this.setClip(initial, true);
+    }
+
+    setClips(clips) {
+      if (clips && typeof clips === 'object') this.clips = clips;
+    }
+
+    setClip(name, restart = false) {
+      if (!this.clips?.[name]) return false;
+      if (name === this.name && !restart) return false;
+      this.name = name;
+      this.elapsed = 0;
+      return true;
+    }
+
+    tick(deltaMs) {
+      if (!Number.isFinite(deltaMs) || deltaMs < 0) return this.current();
+      this.elapsed += Math.min(100, deltaMs);
+      return this.current();
+    }
+
+    current() {
+      const c = this.clips?.[this.name] || DEFAULT_ANIMATIONS.idle_down;
+      const frames = Array.isArray(c.frames) && c.frames.length ? c.frames : [1];
+      const length = frames.length;
+      const fps = c.fps || 1;
+      const raw = Math.floor((this.elapsed * fps) / 1000);
+      const i = c.loop ? raw % length : Math.min(length - 1, raw);
+      return {
+        name: this.name,
+        frame: frames[i],
+        frameSlot: i,
+        flipX: Boolean(c.flipX),
+        done: !c.loop && raw >= length,
+      };
+    }
+  }
 
   let manifest = DEFAULT_MANIFEST;
   let mapImage = null;
   let mapReady = false;
-  const runtimeImages = new Map(); // id -> HTMLImageElement
+  let fallbackStep = 0;
+  const sheetImages = new Map(); // id -> HTMLImageElement (spritesheet.png)
   const listeners = new Set();
 
   function notifyReady() {
@@ -58,25 +140,35 @@ const OfficeSprites = (() => {
     return img;
   }
 
-  function preloadRuntimeSprites() {
+  function preloadSpritesheets() {
     for (const entry of manifest.characters) {
-      if (runtimeImages.has(entry.id)) continue;
-      const url = resolvePackPath(entry.runtime);
+      if (sheetImages.has(entry.id)) continue;
+      const url = resolvePackPath(entry.spritesheet || entry.runtime);
       const img = loadImage(url, (_, ok) => {
         if (ok) notifyReady();
       });
-      if (img) runtimeImages.set(entry.id, img);
+      if (img) sheetImages.set(entry.id, img);
     }
   }
 
   async function initAssets() {
     if (!mapImage) {
-      mapImage = loadImage(MAP_URL, (_, ok) => {
-        mapReady = ok;
-        if (ok) notifyReady();
-      });
+      const chain = [MAP_URL, FALLBACK_MAP_URL, LEGACY_FALLBACK_MAP_URL];
+      const tryNext = (idx) => {
+        if (idx >= chain.length) return;
+        fallbackStep = idx;
+        mapImage = loadImage(chain[idx], (_, ok) => {
+          if (ok) {
+            mapReady = true;
+            notifyReady();
+          } else {
+            tryNext(idx + 1);
+          }
+        });
+      };
+      tryNext(0);
     }
-    preloadRuntimeSprites();
+    preloadSpritesheets();
 
     if (typeof fetch === 'function') {
       try {
@@ -84,19 +176,28 @@ const OfficeSprites = (() => {
         if (res.ok) {
           const parsed = await res.json();
           if (Array.isArray(parsed?.characters) && parsed.characters.length) {
-            manifest = {
-              ...DEFAULT_MANIFEST,
-              ...parsed,
-              origin: Array.isArray(parsed.origin) && parsed.origin.length === 2 ? parsed.origin : DEFAULT_MANIFEST.origin,
-            };
-            preloadRuntimeSprites();
-            notifyReady();
+            setManifest(parsed);
           }
         }
       } catch {
         // Tetap gunakan DEFAULT_MANIFEST bila offline atau dibuka dari file preview.
       }
     }
+  }
+
+  function setManifest(nextManifest) {
+    if (!Array.isArray(nextManifest?.characters) || !nextManifest.characters.length) return;
+    manifest = {
+      ...DEFAULT_MANIFEST,
+      ...nextManifest,
+      animations: nextManifest.animations || DEFAULT_ANIMATIONS,
+      origin: Array.isArray(nextManifest.origin) && nextManifest.origin.length === 2
+        ? nextManifest.origin
+        : DEFAULT_MANIFEST.origin,
+    };
+    sheetImages.clear();
+    preloadSpritesheets();
+    notifyReady();
   }
 
   function hashStr(str) {
@@ -116,6 +217,21 @@ const OfficeSprites = (() => {
     return manifest.characters.find((c) => c.id === spriteId) || manifest.characters[0];
   }
 
+  function getAnimations(spriteId) {
+    const meta = spriteId ? getCharacterMeta(spriteId) : null;
+    return meta?.animations || manifest.animations || DEFAULT_ANIMATIONS;
+  }
+
+  function createClipPlayer(spriteId, initial = 'idle_down') {
+    return new ClipPlayer(getAnimations(spriteId), initial);
+  }
+
+  function getClipDurationSec(spriteId, clipName) {
+    const clip = getAnimations(spriteId)?.[clipName];
+    if (!clip || !Array.isArray(clip.frames) || !clip.frames.length) return 0.6;
+    return clip.frames.length / Math.max(1, clip.fps || 5);
+  }
+
   function defaultSpriteId(accountId) {
     const list = manifest.characters;
     return list[hashStr(String(accountId || 'muse')) % list.length].id;
@@ -126,19 +242,22 @@ const OfficeSprites = (() => {
     return defaultSpriteId(accountId);
   }
 
-  function getRuntimeUrl(spriteId) {
-    return resolvePackPath(getCharacterMeta(spriteId).runtime);
-  }
-
-  function getMasterUrl(spriteId) {
-    return resolvePackPath(getCharacterMeta(spriteId).master);
-  }
-
-  function getRuntimeImage(spriteId) {
+  function getSpritesheetUrl(spriteId) {
     const meta = getCharacterMeta(spriteId);
-    const img = runtimeImages.get(meta.id);
+    return resolvePackPath(meta.spritesheet || meta.runtime);
+  }
+
+  // portrait.png khusus untuk pemilih karakter & panel profil (bukan sprite berjalan di scene).
+  function getPortraitUrl(spriteId) {
+    const meta = getCharacterMeta(spriteId);
+    return resolvePackPath(meta.portrait || meta.master || meta.runtime);
+  }
+
+  function getSpritesheetImage(spriteId) {
+    const meta = getCharacterMeta(spriteId);
+    const img = sheetImages.get(meta.id);
     if (!img) {
-      preloadRuntimeSprites();
+      preloadSpritesheets();
       return null;
     }
     return img.complete && img.naturalWidth > 0 ? img : null;
@@ -149,106 +268,131 @@ const OfficeSprites = (() => {
   }
 
   function getOrigin() {
-    return manifest.origin || [0.5, 0.958];
+    return manifest.origin || [0.5, 138 / 144];
+  }
+
+  function getFrameSpec() {
+    return {
+      frameWidth: manifest.frameWidth || 96,
+      frameHeight: manifest.frameHeight || 144,
+      columns: manifest.columns || 4,
+      rows: manifest.rows || 4,
+    };
   }
 
   /**
-   * Animation Controller yang siap untuk spritesheet masa depan.
-   * - Bila manifest.animationFrames === true dan definisi `animations` tersedia,
-   *   controller otomatis memilih frame (sx, sy, sw, sh) sesuai state & arah karakter.
-   * - Untuk aset V3 saat ini (pose depan statis, animationFrames === false),
-   *   controller menggunakan idle breathing halus, walking bob, dan bounce perayaan
-   *   tanpa mengklaim adanya animasi berjalan 4 arah.
+   * Mengevaluasi frame spritesheet V4 aktual untuk karakter.
+   * Tidak ada bouncing, translateY, rotasi, atau stretching sebagai pengganti langkah/duduk.
    */
-  function evaluateAnimation(ch, clock, motionEnabled) {
+  function evaluateAnimation(ch, _clock, motionEnabled) {
     const meta = getCharacterMeta(ch.spriteId);
-    const fw = meta.frameWidth || 96;
-    const fh = meta.frameHeight || 144;
-    const hasFrames = Boolean(manifest.animationFrames && meta.animations);
+    const { frameWidth: fw, frameHeight: fh, columns: cols } = getFrameSpec();
+    const animations = getAnimations(meta.id);
+    const state = ch.animState || STATES.IDLE;
+    const dir = DIRECTIONS.includes(ch.dir) ? ch.dir : 'down';
+    const sitProgress = Math.max(0, Math.min(1, ch.sitProgress || 0));
+    const seated = state === STATES.WORKING || state === STATES.SEATED_IDLE || sitProgress > 0;
 
-    let sx = 0;
-    let sy = 0;
-    let sw = fw;
-    let sh = fh;
-    let offsetY = 0;
-    let scaleX = 1;
-    let scaleY = 1;
-    let rotation = 0;
-    let shadowScale = 1;
-
-    if (hasFrames) {
-      const stateKey = ch.activity === 'walk'
-        ? `walk_${ch.dir || 'down'}`
-        : ch.activity === 'working'
-          ? 'working'
-          : ch.activity === 'celebrate'
-            ? 'celebrate'
-            : ch.activity === 'offline'
-              ? 'offline'
-              : 'idle';
-      const anim = meta.animations[stateKey] || meta.animations.idle || { row: 0, frames: 1, fps: 4 };
-      const frame = motionEnabled ? Math.floor(clock * (anim.fps || 6)) % Math.max(1, anim.frames || 1) : 0;
-      sx = frame * fw;
-      sy = (anim.row || 0) * fh;
-      return { sx, sy, sw, sh, offsetY, scaleX, scaleY, rotation, shadowScale };
-    }
-
-    if (!motionEnabled) {
-      return { sx, sy, sw, sh, offsetY, scaleX, scaleY, rotation, shadowScale };
-    }
-
-    const phase = clock + ch.animPhase;
-    if (ch.activity === 'walk') {
-      // Subtle walking bob & langkah ringan (pose depan statis V3)
-      const stride = Math.sin(phase * 8.2);
-      const hop = Math.abs(stride);
-      offsetY = -hop * 4.5;
-      rotation = stride * 0.028;
-      scaleY = 1 + (hop - 0.5) * 0.022;
-      scaleX = 1 - (hop - 0.5) * 0.012;
-      shadowScale = 1 - hop * 0.14;
-    } else if (ch.activity === 'celebrate') {
-      // Loncatan keberhasilan sementara
-      const jump = Math.abs(Math.sin(phase * 6.8));
-      offsetY = -jump * 8.5;
-      scaleY = 1 + jump * 0.04;
-      scaleX = 1 - jump * 0.02;
-      shadowScale = 1 - jump * 0.22;
-    } else if (ch.activity === 'working') {
-      // Ritme fokus halus saat bekerja di workstation
-      const pulse = Math.sin(phase * 4.6);
-      scaleY = 1 + pulse * 0.016;
-      scaleX = 1 - pulse * 0.008;
-      offsetY = pulse > 0.6 ? -1 : 0;
-    } else if (ch.activity === 'offline') {
-      // Napas istirahat sangat pelan
-      const rest = Math.sin(phase * 1.4);
-      scaleY = 1 + rest * 0.01;
-      scaleX = 1 - rest * 0.005;
+    let clipInfo;
+    if (ch.clipPlayer) {
+      ch.clipPlayer.setClips(animations);
+      clipInfo = ch.clipPlayer.current();
     } else {
-      // Idle breathing halus (jangkar di kaki tetap menapak lantai)
-      const breath = Math.sin(phase * 2.3);
-      scaleY = 1 + breath * 0.015;
-      scaleX = 1 - breath * 0.007;
+      const fallbackName = state === STATES.WALK ? `walk_${dir}`
+        : state === STATES.SITTING_DOWN ? 'sit_down'
+        : state === STATES.WORKING || state === STATES.SEATED_IDLE ? 'working'
+        : state === STATES.STANDING_UP ? 'stand_up'
+        : `idle_${dir}`;
+      const clip = animations[fallbackName] || DEFAULT_ANIMATIONS.idle_down;
+      clipInfo = {
+        name: fallbackName,
+        frame: clip.frames[0],
+        frameSlot: 0,
+        flipX: Boolean(clip.flipX),
+        done: !clip.loop,
+      };
     }
 
-    return { sx, sy, sw, sh, offsetY, scaleX, scaleY, rotation, shadowScale };
+    let frame = clipInfo.frame;
+    let flipX = clipInfo.flipX;
+
+    // Saat duduk santai (bar stool / meja meeting) atau menunggu persetujuan di meja, tahan pose duduk tenang (frame 14).
+    if (state === STATES.SEATED_IDLE || (ch.status === 'approval' && state === STATES.WORKING)) {
+      const workingFrames = animations.working?.frames || [14, 15];
+      frame = workingFrames[0];
+      flipX = false;
+    } else if (!motionEnabled) {
+      if (state === STATES.WORKING || state === STATES.SEATED_IDLE || state === STATES.SITTING_DOWN) {
+        const workingFrames = animations.working?.frames || [14, 15];
+        frame = workingFrames[0];
+        flipX = false;
+      } else {
+        const idleClip = animations[`idle_${dir}`] || DEFAULT_ANIMATIONS.idle_down;
+        frame = idleClip.frames[0];
+        flipX = Boolean(idleClip.flipX);
+      }
+    }
+
+    const sx = (frame % cols) * fw;
+    const sy = Math.floor(frame / cols) * fh;
+
+    return {
+      image: getSpritesheetImage(meta.id),
+      sx,
+      sy,
+      sw: fw,
+      sh: fh,
+      offsetX: 0,
+      offsetY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      flipX,
+      shadowScale: 1,
+      state,
+      dir,
+      clipName: clipInfo.name,
+      frame,
+      done: clipInfo.done,
+      seated,
+      sitProgress,
+      chairForeground: sitProgress > 0.2,
+      hasDirectionalSprite: true,
+      hasSeatedSprite: true,
+      frameWidth: fw,
+      frameHeight: fh,
+    };
   }
 
   return {
     MAP_URL,
+    FALLBACK_MAP_URL,
+    LEGACY_FALLBACK_MAP_URL,
+    PACK_BASE,
     MANIFEST_URL,
+    DISPLAY_SCALE,
+    STATES,
+    DIRECTIONS,
+    ClipPlayer,
     initAssets,
+    setManifest,
     onAssetLoad,
     listCharacters,
     getCharacterMeta,
+    getAnimations,
+    createClipPlayer,
+    getClipDurationSec,
     defaultSpriteId,
     normalizeSpriteId,
-    getRuntimeUrl,
-    getMasterUrl,
-    getRuntimeImage,
+    getSpritesheetUrl,
+    getPortraitUrl,
+    getRuntimeUrl: getPortraitUrl,
+    getMasterUrl: getPortraitUrl,
+    getSpritesheetImage,
+    getRuntimeImage: getSpritesheetImage,
     getMapImage,
     getOrigin,
+    getFrameSpec,
     evaluateAnimation,
   };
 })();

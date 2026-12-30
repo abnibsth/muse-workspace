@@ -66,6 +66,7 @@ function emptyChat() {
 }
 
 function renderChat(chat) {
+  syncGlanceFromChat(current, chat);
   const status = $('chat-status');
   if (!chat.working) status.replaceChildren();
   else if (status.dataset.account !== current || !status.hasChildNodes()) {
@@ -127,6 +128,7 @@ $('composer').onsubmit = guard(async (e) => {
     if (drafts[id] === text) drafts[id] = '';
     if (current === id && mode === 'teks') pollSoon();
     if (current === id) $('composer').classList.remove('open');
+    loadGlance();
   } finally {
     $('send').removeAttribute('aria-busy');
     $('send').disabled = !account();

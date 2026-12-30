@@ -1,0 +1,1035 @@
+{
+  "version": 4,
+  "assetType": "generated articulated pixel-character sprite sheets",
+  "frameWidth": 96,
+  "frameHeight": 144,
+  "columns": 4,
+  "rows": 4,
+  "origin": [
+    0.5,
+    0.9583333333333334
+  ],
+  "recommendedDisplayScale": 0.55,
+  "animations": {
+    "idle_down": {
+      "frames": [
+        1
+      ],
+      "fps": 1,
+      "loop": false,
+      "flipX": false
+    },
+    "idle_right": {
+      "frames": [
+        5
+      ],
+      "fps": 1,
+      "loop": false,
+      "flipX": false
+    },
+    "idle_left": {
+      "frames": [
+        5
+      ],
+      "fps": 1,
+      "loop": false,
+      "flipX": true
+    },
+    "idle_up": {
+      "frames": [
+        12
+      ],
+      "fps": 1,
+      "loop": false,
+      "flipX": false
+    },
+    "walk_down": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fps": 8,
+      "loop": true,
+      "flipX": false
+    },
+    "walk_right": {
+      "frames": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "fps": 8,
+      "loop": true,
+      "flipX": false
+    },
+    "walk_left": {
+      "frames": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "fps": 8,
+      "loop": true,
+      "flipX": true
+    },
+    "walk_up": {
+      "frames": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "fps": 8,
+      "loop": true,
+      "flipX": false
+    },
+    "sit_down": {
+      "frames": [
+        12,
+        13,
+        14
+      ],
+      "fps": 5,
+      "loop": false,
+      "flipX": false
+    },
+    "working": {
+      "frames": [
+        14,
+        15
+      ],
+      "fps": 4,
+      "loop": true,
+      "flipX": false
+    },
+    "stand_up": {
+      "frames": [
+        14,
+        13,
+        12
+      ],
+      "fps": 5,
+      "loop": false,
+      "flipX": false
+    }
+  },
+  "characters": [
+    {
+      "id": "agent-01-kai",
+      "name": "kai",
+      "suggestedRole": "Developer",
+      "spritesheet": "assets/characters/agent-01-kai/spritesheet.png",
+      "portrait": "assets/characters/agent-01-kai/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-02-maya",
+      "name": "maya",
+      "suggestedRole": "Researcher",
+      "spritesheet": "assets/characters/agent-02-maya/spritesheet.png",
+      "portrait": "assets/characters/agent-02-maya/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-03-raka",
+      "name": "raka",
+      "suggestedRole": "Creative Director",
+      "spritesheet": "assets/characters/agent-03-raka/spritesheet.png",
+      "portrait": "assets/characters/agent-03-raka/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-04-mira",
+      "name": "mira",
+      "suggestedRole": "Designer",
+      "spritesheet": "assets/characters/agent-04-mira/spritesheet.png",
+      "portrait": "assets/characters/agent-04-mira/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-05-nina",
+      "name": "nina",
+      "suggestedRole": "Content Creator",
+      "spritesheet": "assets/characters/agent-05-nina/spritesheet.png",
+      "portrait": "assets/characters/agent-05-nina/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-06-arman",
+      "name": "arman",
+      "suggestedRole": "Project Manager",
+      "spritesheet": "assets/characters/agent-06-arman/spritesheet.png",
+      "portrait": "assets/characters/agent-06-arman/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-07-luna",
+      "name": "luna",
+      "suggestedRole": "Operations",
+      "spritesheet": "assets/characters/agent-07-luna/spritesheet.png",
+      "portrait": "assets/characters/agent-07-luna/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    },
+    {
+      "id": "agent-08-sami",
+      "name": "sami",
+      "suggestedRole": "Analyst",
+      "spritesheet": "assets/characters/agent-08-sami/spritesheet.png",
+      "portrait": "assets/characters/agent-08-sami/portrait.png",
+      "animations": {
+        "idle_down": {
+          "frames": [
+            1
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_right": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "idle_left": {
+          "frames": [
+            5
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": true
+        },
+        "idle_up": {
+          "frames": [
+            12
+          ],
+          "fps": 1,
+          "loop": false,
+          "flipX": false
+        },
+        "walk_down": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_right": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "walk_left": {
+          "frames": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": true
+        },
+        "walk_up": {
+          "frames": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "fps": 8,
+          "loop": true,
+          "flipX": false
+        },
+        "sit_down": {
+          "frames": [
+            12,
+            13,
+            14
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        },
+        "working": {
+          "frames": [
+            14,
+            15
+          ],
+          "fps": 4,
+          "loop": true,
+          "flipX": false
+        },
+        "stand_up": {
+          "frames": [
+            14,
+            13,
+            12
+          ],
+          "fps": 5,
+          "loop": false,
+          "flipX": false
+        }
+      }
+    }
+  ],
+  "notes": "Walking left mirrored from right; idle poses are single still frames. Sitting/standing share transition frames; working alternates two back-facing seated poses."
+}

@@ -251,11 +251,12 @@ impl Tunnel {
     async fn check(&self, again: bool) -> Result<(String, Exit), NetError> {
         let mut state = self.state.lock().await;
         let plan = state.plan.clone().ok_or("vpn_belum_diatur")?;
-        let proxy = match &plan.route {
+        let mut was_alive = false;
+        let mut proxy = match &plan.route {
             Route::Proxy(url) => url.trim_end_matches('/').to_string(),
             Route::WireGuard(config) => {
-                let alive = state.running.as_mut().is_some_and(|r| matches!(r.child.try_wait(), Ok(None)));
-                if !alive {
+                was_alive = state.running.as_mut().is_some_and(|r| matches!(r.child.try_wait(), Ok(None)));
+                if !was_alive {
                     stop(&mut state, &self.pid_file()).await;
                     state.running = Some(self.start(config).await?);
                 }
@@ -270,10 +271,19 @@ impl Tunnel {
         state.checked = None;
         let mut exit = None;
         // Sambungan WireGuard baru perlu beberapa detik untuk berjabat tangan.
-        for _ in 0..3 {
+        // Bila proses lama macet (handshake terputus), mulai ulang wireproxy sekali agar pulih otomatis.
+        for attempt in 0..3 {
             exit = trace(&proxy).await;
             if exit.is_some() {
                 break;
+            }
+            if attempt == 0 && was_alive {
+                if let Route::WireGuard(config) = &plan.route {
+                    was_alive = false;
+                    stop(&mut state, &self.pid_file()).await;
+                    state.running = Some(self.start(config).await?);
+                    proxy = state.running.as_ref().map(|r| r.proxy.clone()).unwrap_or_default();
+                }
             }
             sleep(Duration::from_secs(1)).await;
         }
@@ -362,7 +372,7 @@ async fn curl(args: &[&str], seconds: u64) -> Option<String> {
 async fn trace(proxy: &str) -> Option<Exit> {
     // `socks5h` membuat nama situs dicari di ujung VPN.
     let proxy = proxy.replacen("socks5://", "socks5h://", 1);
-    parse_trace(&curl(&["--disable", "--noproxy", "", "--proxy", &proxy, TRACE], 7).await?)
+    parse_trace(&curl(&["--disable", "--noproxy", "", "--proxy", &proxy, TRACE], 5).await?)
 }
 
 fn parse_trace(text: &str) -> Option<Exit> {

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "image": "office-duplex.png",
+  "worldSize": {"width": 1086, "height": 1448},
+  "coordinateSystem": "native image pixels, origin top-left, x right, y down",
+  "status": "starter geometry only; must calibrate against the final rendered scene and collision masks",
+  "floors": [
+    {"id": "floor-1", "name": "Lantai 1", "description": "Main office, creative office, cafe, lounge, meeting, recreation", "deskCount": 9, "spawn": {"x": 541, "y": 1368}},
+    {"id": "floor-2", "name": "Lantai 2", "description": "Library lounge, indoor greenhouse, casual tea seating, gaming/media lounge, balcony, two quiet office desks", "deskCount": 2}
+  ],
+  "connectors": [
+    {"id": "main-staircase", "from": "floor-1", "to": "floor-2", "bidirectional": true,
+     "centerlineFromLowerToUpper": [
+       {"x": 543, "y": 751},
+       {"x": 543, "y": 727},
+       {"x": 543, "y": 682},
+       {"x": 543, "y": 625},
+       {"x": 543, "y": 569},
+       {"x": 543, "y": 524},
+       {"x": 543, "y": 503},
+       {"x": 543, "y": 477}
+     ],
+     "suggestedSpeedMultiplier": 0.65,
+     "notes": "Start at lower landing above middle workstations; end at upper open landing. Connect approach corridors horizontally outside the stair rails, calibrate width and collision. Reverse waypoints for descent. Do not route through railings. Avoid overlap with desk screens at the lower landing."}
+  ]
+}

@@ -1,7 +1,7 @@
 use crate::{
     api::now_ms,
     engine::{Chat, Engine, EngineError, Message},
-    net::{self, Exit, NetError, Routes, Tunnel},
+    net::{self, Exit, NetError, Plan, Routes, Tunnel},
     relay::Relay,
     view::{Event, LiveView, Screen},
 };
@@ -30,9 +30,9 @@ use tokio::{
 };
 
 const HOME: &str = "https://muse.ai/";
-const MAX_OPEN: usize = 3;
-/// Sisakan satu jendela untuk memperbarui kuota akun lain selama menyiarkan.
-const MAX_VIEWS: usize = 2;
+const MAX_OPEN: usize = 6;
+/// Izinkan beberapa tampilan akun terbuka bersamaan sambil tetap menyisakan satu jendela untuk kuota.
+const MAX_VIEWS: usize = 5;
 /// Setelah halaman dibuka, riwayat chat masih kosong selama beberapa detik.
 const SETTLE_MS: i64 = 12_000;
 
@@ -270,17 +270,18 @@ impl MuseEngine {
     }
 
     async fn try_lease(&self, id: &str) -> Result<Option<Lease>, EngineError> {
-        let _opening = self.opening.lock().await;
-        let mut screen = None;
-        let mut relay = None;
+        // Periksa jalur VPN di luar kunci global `opening` agar satu akun yang lambat tidak membekukan akun lain.
         let vpn = match self.route(id).await {
             Ok(vpn) => vpn,
             Err(code) => {
-                // Jendela yang sudah terbuka pun tidak boleh terus dipakai.
+                let _opening = self.opening.lock().await;
                 self.close(id).await?;
                 return Err(EngineError::Network(code));
             }
         };
+        let _opening = self.opening.lock().await;
+        let mut screen = None;
+        let mut relay = None;
         let win = match self.app.get_webview_window(&label(id)) {
             Some(win) => win,
             None => {
@@ -893,21 +894,37 @@ impl Engine for MuseEngine {
         let on = routes.global.is_some();
         // Jalur lama dimatikan di sini, jadi jendela yang memakainya tertahan sampai dapat jalur baru.
         let mut changed = Vec::new();
+        let global_plan = routes.global.clone();
         if self.tunnel.set(routes.global).await {
             changed.push(self.tunnel.clone());
         }
+        // Akun yang memakai konfigurasi WireGuard/proxy identik berbagi satu proses wireproxy
+        // agar server WireGuard tidak memutus handshake akibat dua proses memakai kunci peer yang sama.
+        let mut shared: Vec<(Plan, Arc<Tunnel>)> = Vec::new();
+        if let Some(plan) = global_plan {
+            shared.push((plan, self.tunnel.clone()));
+        }
         let mut own = HashMap::new();
+        let mut kept: Vec<Arc<Tunnel>> = vec![self.tunnel.clone()];
         for (id, plan) in routes.own {
+            if let Some((_, existing)) = shared.iter().find(|(p, _)| p == &plan) {
+                own.insert(id, existing.clone());
+                continue;
+            }
             let dir = || self.profiles.with_file_name("vpn");
-            let tunnel =
-                old.remove(&id).unwrap_or_else(|| Arc::new(Tunnel::new(dir(), format!("akun-{id}"))));
-            if tunnel.set(Some(plan)).await {
+            let prev = old.remove(&id).filter(|t| !kept.iter().any(|k| Arc::ptr_eq(k, t)));
+            let tunnel = prev.unwrap_or_else(|| Arc::new(Tunnel::new(dir(), format!("akun-{id}"))));
+            if tunnel.set(Some(plan.clone())).await {
                 changed.push(tunnel.clone());
             }
+            kept.push(tunnel.clone());
+            shared.push((plan, tunnel.clone()));
             own.insert(id, tunnel);
         }
         for tunnel in old.into_values() {
-            tunnel.set(None).await;
+            if !kept.iter().any(|k| Arc::ptr_eq(k, &tunnel)) {
+                tunnel.set(None).await;
+            }
         }
         *self.network.lock().unwrap() = Routing { on, own, direct: routes.direct.into_iter().collect() };
         for (id, before) in ids.iter().zip(before) {
@@ -956,20 +973,21 @@ impl Engine for MuseEngine {
 
     async fn alerts(&self) -> Vec<crate::engine::ActivityAlert> {
         let open: Vec<_> = self.slots.lock().keys().cloned().collect();
-        if open.iter().any(|id| self.tunnel_of(id).is_some()) {
-            // Dikunci agar jendela tidak sedang dibuka ketika diputuskan untuk ditutup.
-            let _opening = self.opening.lock().await;
-            for id in open {
-                match self.route(&id).await {
-                    Ok(vpn) => {
-                        if let Some(relay) = self.slots.lock().get(&id).and_then(|s| s.relay.as_ref()) {
-                            relay.switch(vpn);
-                        }
+        for id in open {
+            if self.tunnel_of(&id).is_none() {
+                continue;
+            }
+            // Periksa kesehatan VPN di luar kunci global `opening` agar tidak membekukan pembukaan akun lain.
+            match self.route(&id).await {
+                Ok(vpn) => {
+                    if let Some(relay) = self.slots.lock().get(&id).and_then(|s| s.relay.as_ref()) {
+                        relay.switch(vpn);
                     }
-                    Err(code) => {
-                        eprintln!("VPN tidak siap ({code}), akun yang memakainya ditutup");
-                        let _ = self.close(&id).await;
-                    }
+                }
+                Err(code) => {
+                    eprintln!("VPN tidak siap ({code}), akun yang memakainya ditutup");
+                    let _opening = self.opening.lock().await;
+                    let _ = self.close(&id).await;
                 }
             }
         }
@@ -1014,6 +1032,10 @@ impl Engine for MuseEngine {
 
     fn notify(&self, title: &str, body: &str, hash: &str) {
         crate::toast(title, body, hash);
+    }
+
+    fn request_exit(&self) {
+        self.app.exit(0);
     }
 
     async fn new_chat(&self, id: &str) -> Result<(), EngineError> {

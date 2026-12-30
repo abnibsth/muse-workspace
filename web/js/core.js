@@ -51,6 +51,12 @@ const ERRORS = {
   berkas_tidak_sah: 'Lampiran tidak sah. Maksimal 4 berkas, total 15 MB.',
   berkas_terlalu_besar: 'Berkas lebih dari 15 MB. Unduh langsung di halaman Muse.',
   berkas_tidak_tersedia: 'Berkas belum bisa diambil dari Muse. Coba lagi.',
+  sedang_memperbarui: 'Pembaruan sedang diunduh atau dipasang. Tunggu sebentar.',
+  sudah_terbaru: 'Aplikasi sudah memakai versi terbaru.',
+  installer_tidak_tersedia: 'Installer Windows belum tersedia di rilis terbaru. Buka halaman rilis GitHub.',
+  installer_tidak_valid: 'Berkas installer tidak sah, pemasangan dibatalkan.',
+  gagal_cek_update: 'Gagal memeriksa pembaruan dari GitHub. Periksa koneksi internet.',
+  gagal_memasang: 'Gagal menjalankan installer pembaruan. Coba unduh manual dari halaman rilis.',
 };
 
 let state = { accounts: [], skills: [], devices: [], groups: [], prompts: [], agents: [], network: { enabled: false, kind: 'wireguard', country: 'US' }, account_networks: {}, mute: false, local: false };

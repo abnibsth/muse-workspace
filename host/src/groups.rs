@@ -369,6 +369,7 @@ async fn ask<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option
     }
     let _turn = app.group_turns.acquire().await.ok()?;
     set(app, group_id, message_id, ReplyStatus::Answering, None);
+    let _work = app.begin_work(&seat.account_id, format!("Menjawab di grup {}", round.group_name));
     let turn = turn(app, round, seat, follow)?;
     let result = app.engine.ask(&seat.account_id, group_id, &turn.text, &turn.fresh).await;
     match app.note_login(&seat.account_id, result) {

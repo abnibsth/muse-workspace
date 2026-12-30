@@ -1317,8 +1317,25 @@ async fn account_character_appearance_is_persisted_and_validated() {
     let bad = c.call("PATCH", &path, Some(json!({ "character": { "sprite_id": "x".repeat(60) } }))).await;
     assert_eq!(bad.status, 400);
 
-    // Pastikan aset peta kantor & seluruh karakter V3 (manifest, runtime, master) tersedia tanpa 404.
+    // Pastikan aset peta landscape dua lantai + fallback duplex/lama & seluruh karakter V4 tersedia tanpa 404.
+    assert_eq!(c.get("/Virtual-AI-Office-Landscape/office-landscape.png").await.status, 200);
+    assert_eq!(c.get("/Virtual-AI-Office-Landscape/map-guide.json").await.status, 200);
+    assert_eq!(c.get("/Virtual-AI-Office-Duplex/office-duplex.png").await.status, 200);
+    assert_eq!(c.get("/Virtual-AI-Office-Duplex/map-guide.json").await.status, 200);
     assert_eq!(c.get("/office-map.jpg").await.status, 200);
+    let manifest_v4 = c.get("/Office-Casual-Animation-V4/manifest.json").await;
+    assert_eq!(manifest_v4.status, 200);
+    let parsed_v4 = manifest_v4.json();
+    let chars_v4 = parsed_v4["characters"].as_array().expect("daftar karakter manifest V4");
+    assert_eq!(chars_v4.len(), 8);
+    for ch in chars_v4 {
+        let sheet = format!("/Office-Casual-Animation-V4/{}", ch["spritesheet"].as_str().unwrap());
+        let portrait = format!("/Office-Casual-Animation-V4/{}", ch["portrait"].as_str().unwrap());
+        assert_eq!(c.get(&sheet).await.status, 200, "missing {sheet}");
+        assert_eq!(c.get(&portrait).await.status, 200, "missing {portrait}");
+    }
+
+    // Kompatibilitas rute V3 tetap terjaga.
     let manifest = c.get("/Office-Casual-Characters-V3/manifest.json").await;
     assert_eq!(manifest.status, 200);
     let parsed = manifest.json();
@@ -1330,4 +1347,97 @@ async fn account_character_appearance_is_persisted_and_validated() {
         assert_eq!(c.get(&runtime).await.status, 200, "missing {runtime}");
         assert_eq!(c.get(&master).await.status, 200, "missing {master}");
     }
+}
+
+#[tokio::test]
+async fn glance_reports_active_server_work_and_clears_on_completion() {
+    let c = Client::new().await;
+    let id = c.add("msview").await;
+    let guard = c.app.begin_work(&id, "Menjawab di grup Tim");
+    let during = c.get("/api/glance").await.json();
+    assert_eq!(during[&id]["working"], true);
+    assert_eq!(during[&id]["activeTask"], "Menjawab di grup Tim");
+    drop(guard);
+    let after = c.get("/api/glance").await.json();
+    assert!(after.get(&id).is_none());
+}
+
+#[tokio::test]
+async fn approval_click_forwards_request_id_and_rejects_missing_account_or_duplicate() {
+    let c = Client::new().await;
+    let id = c.add("msview").await;
+
+    // Kirim klik persetujuan dengan ID permintaan dan akun yang benar
+    let ok = c
+        .post(
+            &format!("/api/accounts/{id}/actions/click"),
+            json!({ "id": "inline:req-42", "title": "Jalankan perintah", "label": "Allow", "here": true }),
+        )
+        .await;
+    assert_eq!(ok.status, 200);
+    assert!(c.app.engine.shown.lock().unwrap().contains(&"klik:Allow".to_string()));
+
+    // Akun salah / tidak ada -> 404
+    let wrong = c
+        .post(
+            "/api/accounts/akun-palsu/actions/click",
+            json!({ "id": "inline:req-42", "title": "Jalankan perintah", "label": "Allow", "here": true }),
+        )
+        .await;
+    assert_eq!(wrong.status, 404);
+
+    // Simulasikan permintaan yang sedang diproses -> 409 Conflict (cegah double submission)
+    c.app.in_flight_approvals.lock().unwrap().insert(format!("{id}:inline:req-99"));
+    let dup = c
+        .post(
+            &format!("/api/accounts/{id}/actions/click"),
+            json!({ "id": "inline:req-99", "title": "Kirim email", "label": "Izinkan", "here": true }),
+        )
+        .await;
+    assert_eq!(dup.status, 409);
+    c.app.in_flight_approvals.lock().unwrap().remove(&format!("{id}:inline:req-99"));
+}
+
+#[tokio::test]
+async fn update_endpoints_enforce_local_only_and_prevent_concurrent_apply() {
+    let c = Client::new().await;
+    c.app.set_remote_host(Some(REMOTE.into()));
+
+    // Cache hasil rilis tiruan agar uji tidak memerlukan jaringan.
+    *c.app.update_cache.lock().unwrap() = Some(updater::UpdateInfo {
+        current: "0.7.0".into(),
+        latest: Some("0.8.0".into()),
+        available: true,
+        release_url: "https://github.com/abnibsth/muse-workspace/releases/tag/v0.8.0".into(),
+        release_notes: "Rilis baru".into(),
+        asset_name: Some("muse-workspace_0.8.0_x64-setup.exe".into()),
+        asset_url: Some(
+            "https://github.com/abnibsth/muse-workspace/releases/download/v0.8.0/muse-workspace_0.8.0_x64-setup.exe"
+                .into(),
+        ),
+        asset_size: Some(15_000_000),
+        checksum_url: None,
+        can_apply: true,
+        install_mode: "installer".into(),
+        checked_at_ms: now_ms(),
+    });
+
+    // Pemeriksaan status update dapat dibaca dari perangkat lokal maupun remote.
+    let check = c.get("/api/update/check").await;
+    assert_eq!(check.status, 200);
+    let body = check.json();
+    assert_eq!(body["available"], true);
+    assert_eq!(body["latest"], "0.8.0");
+    assert_eq!(body["can_apply"], true);
+    assert_eq!(body["in_progress"], false);
+
+    // Pemasangan update dari perangkat remote (Tailscale) wajib ditolak (403).
+    let remote_apply = c.raw(c.request("POST", "/api/update/apply", REMOTE, None)).await;
+    assert_eq!(remote_apply.status, StatusCode::FORBIDDEN);
+
+    // Jika pemasangan sedang berjalan, permintaan kedua wajib mendapat 409 Conflict.
+    let _busy = c.app.updating.lock().await;
+    let dup = c.post("/api/update/apply", json!({})).await;
+    assert_eq!(dup.status, StatusCode::CONFLICT);
+    assert_eq!(dup.json()["error"], "sedang_memperbarui");
 }

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "image": "office-landscape.png",
+  "worldSize": {"width": 1672, "height": 941},
+  "coordinateSystem": "native image pixels from top-left, x right, y down",
+  "status": "Approximate visual anchors, not a validated navigation mesh; calibrate against rendered scene and actual collision masks.",
+  "floors": [
+    {"id": "floor-1", "name": "Lantai 1", "workstations": 9, "spawn": {"x": 837, "y": 875}, "zones": ["Coffee bar","Main office","Creative office","Meeting","Lounge","Recreation"]},
+    {"id": "floor-2", "name": "Lantai 2", "workstations": 2, "zones": ["Library lounge","Tea lounge","Greenhouse","Quiet office","Gaming lounge"]}
+  ],
+  "connectors": [
+    {"id": "main-stairs", "from": "floor-1", "to": "floor-2", "bidirectional": true,
+      "centerlineFromLowerToUpper": [
+        {"x": 836, "y": 704},
+        {"x": 836, "y": 678},
+        {"x": 836, "y": 623},
+        {"x": 836, "y": 567},
+        {"x": 836, "y": 510},
+        {"x": 836, "y": 450},
+        {"x": 836, "y": 421}
+      ],
+      "suggestedSpeedMultiplier": 0.65,
+      "notes": "The stairs are centered and connect open landings. Reverse the waypoints for descent; calibrate walkable boundaries, rail occlusion and connections to aisles."
+    }
+  ],
+  "approximateDeskChairCenters": [
+    {"floorId":"floor-1","id":"desk-01","x":423,"y":621},
+    {"floorId":"floor-1","id":"desk-02","x":528,"y":621},
+    {"floorId":"floor-1","id":"desk-03","x":632,"y":621},
+    {"floorId":"floor-1","id":"desk-04","x":423,"y":715},
+    {"floorId":"floor-1","id":"desk-05","x":528,"y":715},
+    {"floorId":"floor-1","id":"desk-06","x":632,"y":715},
+    {"floorId":"floor-1","id":"desk-07","x":1062,"y":657},
+    {"floorId":"floor-1","id":"desk-08","x":1174,"y":657},
+    {"floorId":"floor-1","id":"desk-09","x":1278,"y":657},
+    {"floorId":"floor-2","id":"desk-10","x":1158,"y":276},
+    {"floorId":"floor-2","id":"desk-11","x":1248,"y":276}
+  ],
+  "deskNote": "Centers only, not final foot anchors. Build seat, approach, exit and chair foreground masks separately. Match existing persisted account-to-seat assignments by ID where feasible."
+}

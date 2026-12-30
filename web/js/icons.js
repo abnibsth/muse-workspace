@@ -39,6 +39,7 @@ const paths = {
   fullscreen: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   motion: 'M6 4l13 8-13 8V4Z',
   pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
+  coffee: 'M17 8h1a4 4 0 0 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Zm3-5v2m4-2v2m4-2v2',
   palette: 'M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3Zm-4.5 7h.1m3-3h.1m4.4 1h.1',
 };
 

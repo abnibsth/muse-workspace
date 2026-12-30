@@ -2,6 +2,7 @@
 
 const VirtualOffice = (() => {
   const ANIM_KEY = 'mw_office_anim';
+  const AUTO_KEY = 'mw_office_autonomous';
   let stageEl;
   let canvasEl;
   let renderer;
@@ -10,7 +11,12 @@ const VirtualOffice = (() => {
   let lastTs = 0;
   let selectedId = null;
   let hoveredId = null;
+  let hoveredApprovalId = null;
+  let approvalPopover = null; // { accountId, requestId } | null
+  const submittingApprovals = new Set(); // `${accountId}:${requestId}`
+  let lastDetailActivityText = '';
   let officeAnimEnabled = localStorage.getItem(ANIM_KEY) !== 'off';
+  let autonomousEnabled = localStorage.getItem(AUTO_KEY) !== 'off';
 
   let dragging = false;
   let moved = false;
@@ -50,13 +56,291 @@ const VirtualOffice = (() => {
     renderHud();
     renderRoster();
     renderDetailPanel();
+    renderApprovalPopover();
     if (isOfficeVisible()) startLoop();
     else renderOnce(0);
   }
 
+  function getApprovalsForAccount(accountId) {
+    const acc = state.accounts.find((a) => a.id === accountId);
+    if (!acc || !acc.logged_in) return [];
+    const list = glance[accountId]?.approvals;
+    return Array.isArray(list) ? list : [];
+  }
+
+  function getPendingApprovalAccounts() {
+    const out = [];
+    for (const acc of state.accounts) {
+      if (!acc.logged_in) continue;
+      const reqs = getApprovalsForAccount(acc.id);
+      if (reqs.length) out.push({ account: acc, requests: reqs });
+    }
+    return out;
+  }
+
+  function classifyApprovalButton(label, index) {
+    const text = String(label || '').trim().toLowerCase();
+    if (/\b(deny|reject|decline|cancel|block|tolak|batal|jangan)\b/.test(text)) return 'deny-btn';
+    if (/\b(allow|approve|accept|confirm|yes|ok|izinkan|setujui|terima|lanjut)\b/.test(text)) return 'approve-btn';
+    return index === 0 ? 'approve-btn' : '';
+  }
+
+  function formatApprovalTime(ms) {
+    if (!ms || !Number.isFinite(ms)) return 'Baru saja';
+    const d = new Date(ms);
+    const clockStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    const rel = diffSec < 45 ? 'baru saja' : ago(ms);
+    return `${clockStr} · ${rel}`;
+  }
+
+  /**
+   * Mengirim keputusan persetujuan langsung ke mekanisme native Muse.
+   * Melindungi terhadap double submission, permintaan kedaluwarsa, dan salah akun.
+   */
+  async function submitApprovalDecision(accountId, request, label) {
+    if (!accountId || !request || !label) return;
+    const acc = state.accounts.find((a) => a.id === accountId);
+    if (!acc || !acc.logged_in) {
+      toast('Akun tidak lagi aktif atau perlu login ulang.');
+      closeApprovalPopover();
+      return;
+    }
+
+    // Validasi permintaan masih aktif untuk akun yang benar (cegah stale / salah akun).
+    const liveReqs = getApprovalsForAccount(accountId);
+    const live = liveReqs.find((r) => r.id === request.id);
+    if (!live || !live.actionable || !live.buttons.includes(label)) {
+      toast('Permintaan persetujuan sudah kedaluwarsa atau telah berubah di Muse.');
+      loadGlance();
+      renderApprovalPopover();
+      renderDetailPanel();
+      return;
+    }
+
+    const key = `${accountId}:${request.id}`;
+    if (submittingApprovals.has(key)) return; // Cegah double submission
+    submittingApprovals.add(key);
+    renderApprovalPopover();
+    renderDetailPanel();
+
+    try {
+      await api('POST', `/accounts/${accountId}/actions/click`, {
+        id: request.id,
+        title: request.title,
+        label,
+        here: true,
+      });
+      if (typeof dismissApprovalLocally === 'function') {
+        dismissApprovalLocally(accountId, request.id);
+      } else if (glance[accountId]) {
+        glance[accountId] = {
+          ...glance[accountId],
+          approvals: (glance[accountId].approvals || []).filter((r) => r.id !== request.id),
+        };
+      }
+      toast(`"${label}" dikirim ke ${acc.alias}.`);
+      loadGlance();
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      if (/sedang_diproses/i.test(msg)) {
+        toast('Persetujuan sedang diproses, mohon tunggu sebentar.');
+      } else {
+        toast('Permintaan persetujuan sudah kedaluwarsa atau tidak lagi tersedia di Muse.');
+      }
+      loadGlance();
+    } finally {
+      submittingApprovals.delete(key);
+      renderHud();
+      renderApprovalPopover();
+      renderDetailPanel();
+      renderOnce(0);
+    }
+  }
+
+  function openApprovalPopover(accountId, requestId = null, focus = false) {
+    const reqs = getApprovalsForAccount(accountId);
+    if (!reqs.length) {
+      closeApprovalPopover();
+      return;
+    }
+    const chosen = (requestId && reqs.find((r) => r.id === requestId)) || reqs[0];
+    approvalPopover = { accountId, requestId: chosen.id };
+    selectedId = null;
+    $('office-detail').hidden = true;
+    const ch = OfficeCharacters.get(accountId);
+    if (ch && focus && renderer && map) {
+      renderer.focusCharacter(ch, map, !motionAllowed());
+    }
+    renderRoster();
+    renderApprovalPopover();
+    renderOnce(0);
+  }
+
+  function closeApprovalPopover() {
+    if (!approvalPopover) return;
+    approvalPopover = null;
+    const el = $('office-approval-popover');
+    if (el) el.hidden = true;
+    renderOnce(0);
+  }
+
+  function positionApprovalPopover() {
+    const pop = $('office-approval-popover');
+    if (!pop || pop.hidden || !approvalPopover || !renderer || !stageEl) return;
+    if (window.innerWidth < 860) return;
+    const stageRect = stageEl.getBoundingClientRect();
+    const anchor = renderer.getApprovalAnchor(approvalPopover.accountId);
+    const popW = pop.offsetWidth || 356;
+    const popH = pop.offsetHeight || 240;
+    const pad = 14;
+    let left;
+    let top;
+    if (anchor) {
+      // Letakkan di samping kanan/kiri indikator amber agar karakter tetap terlihat jelas.
+      left = anchor.x + 28;
+      if (left + popW > stageRect.width - pad) {
+        left = anchor.x - popW - 28;
+      }
+      left = Math.max(pad, Math.min(stageRect.width - popW - pad, left));
+      top = Math.max(66, Math.min(stageRect.height - popH - 64, anchor.y - 24));
+    } else {
+      left = Math.max(pad, stageRect.width - popW - pad);
+      top = 66;
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function renderApprovalPopover() {
+    const pop = $('office-approval-popover');
+    if (!pop) return;
+    if (!approvalPopover) {
+      pop.hidden = true;
+      return;
+    }
+
+    const pendingAccounts = getPendingApprovalAccounts();
+    if (!pendingAccounts.length) {
+      approvalPopover = null;
+      pop.hidden = true;
+      return;
+    }
+
+    let currentGroup = pendingAccounts.find((g) => g.account.id === approvalPopover.accountId);
+    if (!currentGroup) {
+      currentGroup = pendingAccounts[0];
+      approvalPopover.accountId = currentGroup.account.id;
+      approvalPopover.requestId = currentGroup.requests[0].id;
+    }
+
+    const { account: acc, requests } = currentGroup;
+    let reqIdx = requests.findIndex((r) => r.id === approvalPopover.requestId);
+    if (reqIdx < 0) {
+      reqIdx = 0;
+      approvalPopover.requestId = requests[0].id;
+    }
+    const req = requests[reqIdx];
+    const f = acc.logged_in ? fuel(acc.quota) : null;
+    const key = `${acc.id}:${req.id}`;
+    const isSubmitting = submittingApprovals.has(key);
+
+    const openChatContext = () => {
+      closeApprovalPopover();
+      select(acc.id, false);
+      setMode('asli');
+      go('chat');
+    };
+
+    const accountTabs = pendingAccounts.length > 1
+      ? h('div', { className: 'approval-pop-tabs', role: 'tablist', ariaLabel: 'Akun menunggu persetujuan' },
+        ...pendingAccounts.map((g) => h('button', {
+          type: 'button',
+          className: 'approval-pop-tab',
+          role: 'tab',
+          ariaSelected: String(g.account.id === acc.id),
+          onclick: () => openApprovalPopover(g.account.id, g.requests[0].id, true),
+        },
+        h('span', { textContent: g.account.alias }),
+        h('b', { textContent: String(g.requests.length) }))))
+      : null;
+
+    const pager = requests.length > 1
+      ? h('div', { className: 'approval-pop-pager' },
+        h('span', { textContent: `Permintaan ${reqIdx + 1} dari ${requests.length}` }),
+        h('div', { className: 'approval-pop-pager-btns' },
+          h('button', {
+            type: 'button',
+            ariaLabel: 'Permintaan sebelumnya',
+            disabled: reqIdx === 0,
+            onclick: () => openApprovalPopover(acc.id, requests[reqIdx - 1].id, false),
+          }, '‹'),
+          h('button', {
+            type: 'button',
+            ariaLabel: 'Permintaan berikutnya',
+            disabled: reqIdx >= requests.length - 1,
+            onclick: () => openApprovalPopover(acc.id, requests[reqIdx + 1].id, false),
+          }, '›')))
+      : null;
+
+    const actionRow = req.actionable && req.buttons.length > 0
+      ? h('div', { className: 'approval-pop-actions' },
+        ...req.buttons.map((btnLabel, idx) => h('button', {
+          type: 'button',
+          className: classifyApprovalButton(btnLabel, idx),
+          disabled: isSubmitting,
+          textContent: isSubmitting ? 'Mengirim…' : btnLabel,
+          onclick: () => submitApprovalDecision(acc.id, req, btnLabel),
+        })))
+      : h('div', { className: 'approval-pop-note', textContent: 'Tombol persetujuan langsung dari Muse tidak tersedia untuk permintaan ini. Buka Chat untuk meninjau dan merespons secara langsung.' });
+
+    pop.replaceChildren(
+      accountTabs,
+      h('div', { className: 'approval-pop-head' },
+        face(acc, f),
+        h('div', { className: 'approval-pop-who' },
+          h('h3', { textContent: acc.alias, title: acc.alias }),
+          h('div', { className: 'approval-pop-meta' },
+            h('span', { className: 'approval-pop-pill', textContent: 'Menunggu persetujuan' }),
+            h('span', { textContent: formatApprovalTime(req.requestedAtMs) })),
+        ),
+        h('button', {
+          type: 'button',
+          className: 'bare office-detail-close',
+          ariaLabel: 'Tutup popover persetujuan',
+          title: 'Tutup',
+          onclick: () => closeApprovalPopover(),
+        }, icon('close')),
+      ),
+      pager,
+      h('div', { className: 'approval-pop-body' },
+        h('strong', { textContent: req.title }),
+        req.detail ? h('p', { textContent: req.detail }) : null,
+      ),
+      actionRow,
+      h('div', { className: 'approval-pop-footer' },
+        h('button', {
+          type: 'button',
+          className: (!req.actionable || !req.buttons.length) ? 'primary' : '',
+          onclick: openChatContext,
+        }, icon('chat'), 'Buka Chat'),
+        h('button', {
+          type: 'button',
+          className: 'bare',
+          onclick: () => {
+            closeApprovalPopover();
+            selectAgent(acc.id, false);
+          },
+        }, 'Detail agen'),
+      ),
+    );
+    pop.hidden = false;
+    positionApprovalPopover();
+  }
+
   function statusLabel(status, acc) {
     if (status === 'approval') return 'Butuh persetujuan';
-    if (status === 'working') return busy.has(acc?.id) ? 'Memperbarui…' : 'Sedang bekerja';
+    if (status === 'working') return 'Sedang bekerja';
     if (status === 'completed') return 'Selesai menjawab';
     if (status === 'offline') {
       if (!acc?.logged_in) return waitingLogin.has(acc?.id) ? 'Menunggu login…' : 'Offline · Perlu login';
@@ -70,13 +354,15 @@ const VirtualOffice = (() => {
     const total = state.accounts.length;
     const ready = chars.filter((c) => c.status === 'ready' || c.status === 'completed').length;
     const working = chars.filter((c) => c.status === 'working').length;
-    const approval = chars.filter((c) => c.status === 'approval').length;
+    const approvalTotal = getPendingApprovalAccounts().reduce((sum, g) => sum + g.requests.length, 0);
 
     $('office-stat-total').textContent = total;
     $('office-stat-ready').textContent = ready;
     $('office-stat-working').textContent = working;
-    $('office-stat-approval').textContent = approval;
-    $('office-stat-approval-wrap').classList.toggle('has-items', approval > 0);
+    $('office-stat-approval').textContent = approvalTotal;
+    const approvalWrap = $('office-stat-approval-wrap');
+    approvalWrap.classList.toggle('has-items', approvalTotal > 0);
+    approvalWrap.disabled = approvalTotal === 0;
     $('office-empty').hidden = total > 0;
 
     const refreshBtn = $('office-refresh');
@@ -95,6 +381,17 @@ const VirtualOffice = (() => {
     animBtn.title = on ? 'Matikan animasi kantor' : 'Nyalakan animasi kantor';
     animBtn.ariaLabel = animBtn.title;
     animBtn.replaceChildren(icon(on ? 'pause' : 'motion'));
+
+    const autoBtn = $('office-toggle-auto');
+    if (autoBtn) {
+      autoBtn.ariaPressed = String(autonomousEnabled);
+      autoBtn.title = autonomousEnabled ? 'Matikan aktivitas mandiri agen' : 'Nyalakan aktivitas mandiri agen';
+      autoBtn.ariaLabel = autoBtn.title;
+    }
+    const autoCheck = $('office-autonomous');
+    if (autoCheck && autoCheck.checked !== autonomousEnabled) {
+      autoCheck.checked = autonomousEnabled;
+    }
 
     const fsBtn = $('office-fullscreen');
     const inFs = document.fullscreenElement === stageEl;
@@ -117,11 +414,12 @@ const VirtualOffice = (() => {
     h('span', { textContent: ch.alias }))));
   }
 
-  function selectAgent(id, focus = true) {
+  function selectAgent(id, focus = true, zoomIn = false) {
+    if (id) closeApprovalPopover();
     selectedId = id;
     const ch = id ? OfficeCharacters.get(id) : null;
     if (ch && focus && renderer && map) {
-      renderer.focusCharacter(ch, map, !motionAllowed());
+      renderer.focusCharacter(ch, map, !motionAllowed(), zoomIn);
     }
     renderRoster();
     renderDetailPanel();
@@ -141,7 +439,7 @@ const VirtualOffice = (() => {
     const seen = acc.logged_in ? glance[acc.id] : null;
     const request = seen?.approvals?.[0] || null;
     const writing = Boolean(seen?.working && !request);
-    const lastText = request?.title || seen?.last || '';
+    const lastText = request?.title || seen?.activeTask || seen?.last || '';
     const quotaText = f ? `${f.left}%` : '—';
     const quotaSub = f
       ? [f.extra ? 'Kuota tambahan' : (acc.quota?.plan_label || 'Sisa kuota'), acc.quota?.reset_text].filter(Boolean).join(' · ')
@@ -164,17 +462,24 @@ const VirtualOffice = (() => {
     };
 
     const approvalButtons = request
-      ? h('div', { className: 'office-approval-actions' }, ...request.buttons.map((label, i) => h('button', {
-        type: 'button',
-        className: i === 0 ? 'primary' : '',
-        textContent: label,
-        onclick: guard(async () => {
-          await api('POST', `/accounts/${acc.id}/actions/click`, { title: request.title, label, here: true });
-          delete glance[acc.id];
-          renderBoard();
-          syncData();
-        }),
-      })))
+      ? (request.actionable && request.buttons.length > 0
+        ? h('div', { className: 'office-approval-actions' }, ...request.buttons.map((label, i) => {
+          const busyKey = `${acc.id}:${request.id}`;
+          const isBusy = submittingApprovals.has(busyKey);
+          return h('button', {
+            type: 'button',
+            className: classifyApprovalButton(label, i),
+            disabled: isBusy,
+            textContent: isBusy ? 'Mengirim…' : label,
+            onclick: () => submitApprovalDecision(acc.id, request, label),
+          });
+        }))
+        : h('div', { className: 'office-approval-actions' }, h('button', {
+          type: 'button',
+          className: 'primary',
+          textContent: 'Tinjau di Chat',
+          onclick: openMuse,
+        })))
       : writing
         ? h('div', { className: 'office-approval-actions' }, h('button', {
           type: 'button',
@@ -186,6 +491,9 @@ const VirtualOffice = (() => {
         }))
         : null;
 
+    const activityInfo = OfficeCharacters.describeActivity(ch, map);
+    lastDetailActivityText = `${activityInfo.text}|${activityInfo.zone}`;
+
     panel.replaceChildren(
       h('div', { className: 'office-detail-head' },
         face(acc, f),
@@ -196,10 +504,25 @@ const VirtualOffice = (() => {
         h('button', {
           type: 'button',
           className: 'bare office-detail-close',
+          ariaLabel: 'Fokus kamera ke karakter',
+          title: 'Fokus ke karakter',
+          onclick: () => renderer && map && renderer.focusCharacter(ch, map, !motionAllowed(), true),
+        }, icon('zoomIn')),
+        h('button', {
+          type: 'button',
+          className: 'bare office-detail-close',
           ariaLabel: 'Tutup detail agen',
           title: 'Tutup',
           onclick: () => selectAgent(null, false),
         }, icon('close')),
+      ),
+
+      h('div', { className: 'office-detail-live-activity', id: 'office-detail-live-activity' },
+        icon('coffee'),
+        h('div', { className: 'office-live-copy' },
+          h('strong', { id: 'office-live-text', textContent: activityInfo.text }),
+          h('small', { id: 'office-live-zone', textContent: `${activityInfo.zone}${activityInfo.mode === 'autonomous' ? ' · Aktivitas mandiri visual' : ''}` }),
+        ),
       ),
 
       h('div', { className: 'office-detail-metrics' },
@@ -286,10 +609,10 @@ const VirtualOffice = (() => {
     function refreshPicker() {
       const meta = OfficeSprites.getCharacterMeta(picked);
       const displayName = meta.name.charAt(0).toUpperCase() + meta.name.slice(1);
-      masterImg.src = OfficeSprites.getMasterUrl(meta.id);
+      masterImg.src = OfficeSprites.getPortraitUrl(meta.id);
       masterImg.alt = `Pratinjau karakter ${displayName}`;
       styleTitle.textContent = displayName;
-      styleSub.textContent = `Gaya ${meta.suggestedRole} · Aset V3`;
+      styleSub.textContent = `Gaya ${meta.suggestedRole} · Aset V4`;
 
       grid.replaceChildren(...chars.map((item) => {
         const label = item.name.charAt(0).toUpperCase() + item.name.slice(1);
@@ -307,7 +630,7 @@ const VirtualOffice = (() => {
           },
         },
         h('span', { className: 'char-v3-thumb' },
-          h('img', { src: OfficeSprites.getRuntimeUrl(item.id), alt: label, decoding: 'async' })),
+          h('img', { src: OfficeSprites.getPortraitUrl(item.id), alt: label, decoding: 'async' })),
         h('span', { className: 'char-v3-name', textContent: label }));
       }));
     }
@@ -349,21 +672,48 @@ const VirtualOffice = (() => {
   // --- Loop & Rendering ---
   function renderOnce(dt = 0) {
     if (!renderer || !map || !isOfficeVisible()) return;
-    OfficeCharacters.update(dt, map, motionAllowed(), state.accounts, glance, unreadAccounts, busy, waitingLogin);
+    OfficeCharacters.update(
+      dt,
+      map,
+      motionAllowed(),
+      state.accounts,
+      glance,
+      unreadAccounts,
+      busy,
+      waitingLogin,
+      autonomousEnabled,
+    );
     renderer.render(map, OfficeCharacters.list(), {
       dt,
       motionEnabled: motionAllowed(),
       selectedId,
       hoveredId,
+      hoveredApprovalId,
+      activeApprovalId: approvalPopover?.accountId || null,
       unreadMap: unreadAccounts,
     });
+    if (approvalPopover) positionApprovalPopover();
+    if (selectedId) {
+      const sel = OfficeCharacters.get(selectedId);
+      if (sel) {
+        const info = OfficeCharacters.describeActivity(sel, map);
+        const key = `${info.text}|${info.zone}`;
+        if (key !== lastDetailActivityText) {
+          lastDetailActivityText = key;
+          const textEl = $('office-live-text');
+          const zoneEl = $('office-live-zone');
+          if (textEl) textEl.textContent = info.text;
+          if (zoneEl) zoneEl.textContent = `${info.zone}${info.mode === 'autonomous' ? ' · Aktivitas mandiri visual' : ''}`;
+        }
+      }
+    }
     updateControlButtons();
   }
 
   function tick(ts) {
     rafId = 0;
     if (!isOfficeVisible()) return;
-    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+    const dt = lastTs ? Math.min(0.1, Math.max(0, (ts - lastTs) / 1000)) : 0.016;
     lastTs = ts;
     renderOnce(dt);
     if (motionAllowed()) {
@@ -421,11 +771,14 @@ const VirtualOffice = (() => {
         }
         return;
       }
-      const hit = renderer.hitTest(e.clientX, e.clientY, OfficeCharacters.list(), map);
+      const hitBadge = renderer.hitTestApproval(e.clientX, e.clientY);
+      const nextApprovalHover = hitBadge ? hitBadge.id : null;
+      const hit = hitBadge || renderer.hitTest(e.clientX, e.clientY, OfficeCharacters.list(), map);
       const nextHover = hit ? hit.id : null;
-      if (nextHover !== hoveredId) {
+      if (nextHover !== hoveredId || nextApprovalHover !== hoveredApprovalId) {
         hoveredId = nextHover;
-        canvasEl.classList.toggle('pointing', Boolean(hoveredId));
+        hoveredApprovalId = nextApprovalHover;
+        canvasEl.classList.toggle('pointing', Boolean(hoveredId || hoveredApprovalId));
         if (!motionAllowed()) renderOnce(0);
       }
     });
@@ -435,8 +788,18 @@ const VirtualOffice = (() => {
       dragging = false;
       canvasEl.classList.remove('dragging');
       if (!moved) {
+        const hitBadge = renderer.hitTestApproval(e.clientX, e.clientY);
+        if (hitBadge) {
+          openApprovalPopover(hitBadge.id, null, false);
+          return;
+        }
         const hit = renderer.hitTest(e.clientX, e.clientY, OfficeCharacters.list(), map);
-        selectAgent(hit ? hit.id : null, Boolean(hit));
+        if (hit) {
+          selectAgent(hit.id, true);
+        } else {
+          closeApprovalPopover();
+          selectAgent(null, false);
+        }
       }
     };
     canvasEl.addEventListener('pointerup', endDrag);
@@ -473,6 +836,13 @@ const VirtualOffice = (() => {
       updateControlButtons();
       if (!motionAllowed()) renderOnce(0);
     };
+    $('office-toggle-auto').onclick = () => {
+      autonomousEnabled = !autonomousEnabled;
+      localStorage.setItem(AUTO_KEY, autonomousEnabled ? 'on' : 'off');
+      updateControlButtons();
+      renderOnce(0);
+      toast(autonomousEnabled ? 'Aktivitas mandiri agen dinyalakan.' : 'Aktivitas mandiri agen dimatikan.');
+    };
     $('office-toggle-anim').onclick = () => {
       officeAnimEnabled = !officeAnimEnabled;
       localStorage.setItem(ANIM_KEY, officeAnimEnabled ? 'on' : 'off');
@@ -500,13 +870,26 @@ const VirtualOffice = (() => {
       }
     });
 
+    $('office-stat-approval-wrap').onclick = () => {
+      const pending = getPendingApprovalAccounts();
+      if (!pending.length) return;
+      if (approvalPopover && pending.length > 1) {
+        const idx = pending.findIndex((g) => g.account.id === approvalPopover.accountId);
+        const next = pending[(idx + 1) % pending.length];
+        openApprovalPopover(next.account.id, next.requests[0].id, true);
+      } else {
+        openApprovalPopover(pending[0].account.id, pending[0].requests[0].id, true);
+      }
+    };
+
     $('office-add-account').onclick = () => $('add-account').click();
     $('office-empty-add').onclick = () => $('add-account').click();
     $('office-refresh').onclick = () => $('refresh-all').click();
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && selectedId && document.body.dataset.tab === 'beranda' && !$('dialog').open) {
-        selectAgent(null, false);
+      if (e.key === 'Escape' && document.body.dataset.tab === 'beranda' && !$('dialog').open) {
+        if (approvalPopover) closeApprovalPopover();
+        else if (selectedId) selectAgent(null, false);
       }
     });
 
@@ -539,6 +922,7 @@ const VirtualOffice = (() => {
   function onTabChange(tab) {
     if (tab === 'beranda') {
       syncData();
+      if (typeof loadGlance === 'function') loadGlance();
       startLoop();
     } else {
       stopLoop();
@@ -546,6 +930,7 @@ const VirtualOffice = (() => {
   }
 
   function onPrefsChange() {
+    autonomousEnabled = localStorage.getItem(AUTO_KEY) !== 'off';
     updateControlButtons();
     startLoop();
   }

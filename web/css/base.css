@@ -2,58 +2,69 @@
 @property --left { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#172232, #edf2fa);
-  --soft: light-dark(#36475d, #c1ccdb);
-  --muted: light-dark(#52627a, #9daec4);
-  --ambient: light-dark(#e7ecf3, #11151e);
-  --page: light-dark(#f0f4f9, #1a202b);
-  --surface: light-dark(#fafcff, #242c39);
-  --well: light-dark(#e3ebf5, #2e394b);
-  --line: light-dark(#cfd9e7, #39475c);
-  --accent: light-dark(#285282, #a9caff);
-  --tint: light-dark(#dde9fa, #273c58);
-  --action: light-dark(#23446b, #b6d2fa);
-  --on-action: light-dark(#fff, #12243d);
-  --green: light-dark(#23604e, #9bd6c4);
-  --warning: light-dark(#795019, #f1ca98);
-  --danger: light-dark(#a02743, #ffadbd);
-  --signal: light-dark(#71532d, #edc594);
-  --call: light-dark(#eaddc8, #51412f);
-  --on-call: light-dark(#5a3c17, #ffe1b4);
-  --glass: light-dark(rgb(249 252 255 / .72), rgb(30 38 52 / .79));
-  --glass-strong: light-dark(rgb(249 252 255 / .94), rgb(35 43 57 / .95));
-  --edge: light-dark(rgb(112 138 173 / .27), rgb(153 178 218 / .22));
-  --shine: light-dark(rgb(255 255 255 / .92), rgb(208 226 255 / .11));
-  --shadow: light-dark(rgb(46 73 109 / .11), rgb(0 0 0 / .31));
-  --ice-light: light-dark(#c7d8ef, #223952);
-  --edge-light: light-dark(#fafcff, #1c2639);
-  --grid-line: light-dark(rgb(122 149 180 / .15), rgb(129 162 210 / .12));
-  --brand: light-dark(#101216, #fff);
+  --ink: light-dark(#172232, #f5f5f5);
+  --soft: light-dark(#36475d, #d4d4d8);
+  --muted: light-dark(#52627a, #a1a1aa);
+  --ambient: light-dark(#e7ecf3, #000000);
+  --page: light-dark(#f0f4f9, #0a0a0a);
+  --surface: light-dark(#fafcff, #111111);
+  --well: light-dark(#e3ebf5, #1c1c1c);
+  --line: light-dark(#cfd9e7, #262626);
+  --accent: light-dark(#285282, #f5f5f5);
+  --tint: light-dark(#dde9fa, #1c1c1c);
+  --action: light-dark(#23446b, #ffffff);
+  --on-action: light-dark(#fff, #000000);
+  /* Status fungsional — dipakai hanya pada indikator kecil */
+  --green: light-dark(#23604e, #34d399);
+  --status-working: light-dark(#285282, #60a5fa);
+  --warning: light-dark(#795019, #f59e0b);
+  --danger: light-dark(#a02743, #ef4444);
+  --signal: light-dark(#71532d, #f59e0b);
+  --call: light-dark(#eaddc8, #111111);
+  --on-call: light-dark(#5a3c17, #f5f5f5);
+  --glass: light-dark(rgb(249 252 255 / .72), #0a0a0a);
+  --glass-strong: light-dark(rgb(249 252 255 / .94), #111111);
+  --glass-float: light-dark(rgb(249 252 255 / .94), rgb(17 17 17 / .88));
+  --edge: light-dark(rgb(112 138 173 / .27), #262626);
+  --shine: light-dark(rgb(255 255 255 / .92), transparent);
+  --shadow: light-dark(rgb(46 73 109 / .11), rgb(0 0 0 / .65));
+  --ice-light: light-dark(#c7d8ef, transparent);
+  --edge-light: light-dark(#fafcff, transparent);
+  --grid-line: light-dark(rgb(122 149 180 / .15), transparent);
+  --brand: light-dark(#101216, #f5f5f5);
   --radius-panel: 20px;
   --radius-card: 16px;
+  --radius-control: 10px;
   --surface-shadow: inset 0 1px var(--shine), 0 8px 28px var(--shadow);
   --glass-blur: blur(18px) saturate(1.15);
   --ease: cubic-bezier(.23,1,.32,1);
   --spring: linear(0, .36 9%, .84 20%, 1.06 30%, 1.09 37%, 1.03 52%, .99 68%, 1);
   --panel: clamp(300px, 23vw, 350px);
   --pad: clamp(16px, 2.2vw, 34px);
-  font: 14px/1.55 system-ui, "Segoe UI", sans-serif;
+  font: 14px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--ambient);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
   accent-color: var(--accent);
 }
-/* Tanda pengenal avatar tetap berbeda, dengan saturasi rendah. */
-.tone-0 { --room: light-dark(#d8e6f8, #344d70); }
-.tone-1 { --room: light-dark(#e1e1f3, #424461); }
-.tone-2 { --room: light-dark(#d8e8e7, #345154); }
-.tone-3 { --room: light-dark(#e8e0d9, #50433d); }
-.tone-4 { --room: light-dark(#dbe8f1, #354d5e); }
-.tone-5 { --room: light-dark(#e7e5e0, #514c43); }
-.tone-6 { --room: light-dark(#e9e2ed, #504358); }
+:root[data-theme=dark] {
+  --radius-panel: 12px;
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --surface-shadow: none;
+  --glass-blur: blur(14px);
+}
+/* Tanda pengenal avatar: di dark mode tetap monokrom elegan tanpa warna pastel berlebih. */
+.tone-0 { --room: light-dark(#d8e6f8, #1c1c1c); }
+.tone-1 { --room: light-dark(#e1e1f3, #202020); }
+.tone-2 { --room: light-dark(#d8e8e7, #1a1a1a); }
+.tone-3 { --room: light-dark(#e8e0d9, #242424); }
+.tone-4 { --room: light-dark(#dbe8f1, #1e1e1e); }
+.tone-5 { --room: light-dark(#e7e5e0, #222222); }
+.tone-6 { --room: light-dark(#e9e2ed, #1b1b1b); }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent; }
-::selection { background: var(--tint); color: var(--accent); }
+::selection { background: var(--tint); color: var(--ink); }
 body, h1, h2, h3, p, ul { margin: 0; padding: 0; }
 body {
   min-height: 100dvh;
@@ -63,6 +74,7 @@ body {
     radial-gradient(ellipse at 8% 96%, var(--edge-light), transparent 62%),
     var(--ambient);
 }
+:root[data-theme=dark] body { background: #000000; }
 h1, h2, h3 { font-weight: 720; line-height: 1.16; letter-spacing: -.03em; text-wrap: balance; }
 h1 { font-size: 1.35rem; }
 h2 { font-size: 1.2rem; }
@@ -86,38 +98,39 @@ header > :first-child { flex: 1; min-width: 0; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--glass-strong); color: var(--soft); font-weight: 650; font-size: .92rem;
+  min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--glass-strong); color: var(--soft); font-weight: 600; font-size: .9rem;
   line-height: 1.35; cursor: pointer; white-space: nowrap; text-decoration: none;
-  transition: background-color .15s, color .15s, transform .13s var(--ease);
+  transition: background-color .15s, color .15s, border-color .15s, transform .13s var(--ease);
 }
 .bare { padding: 0; width: 40px; border-color: transparent; background: transparent; flex: none; }
-button.primary { background: var(--action); color: var(--on-action); border-color: transparent; box-shadow: inset 0 1px rgb(255 255 255 / .20); }
+button.primary { background: var(--action); color: var(--on-action); border-color: transparent; box-shadow: inset 0 1px var(--shine); font-weight: 650; }
 button.danger { color: var(--danger); background: var(--surface); border-color: var(--line); }
-button.primary.danger { color: white; background: #b42b42; }
+button.primary.danger { color: #ffffff; background: var(--danger); }
 @media (hover: hover) {
   button:enabled:hover, .button:hover { color: var(--ink); background-color: var(--well); }
-  button.primary:enabled:hover { background: color-mix(in srgb, var(--action) 87%, var(--page)); color: var(--on-action); }
-  button.danger:enabled:hover { background: #9c2138; color: white; }
+  button.primary:enabled:hover { background: color-mix(in srgb, var(--action) 86%, var(--page)); color: var(--on-action); }
+  button.danger:enabled:hover { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); border-color: var(--danger); color: var(--danger); }
+  button.primary.danger:enabled:hover { background: color-mix(in srgb, var(--danger) 85%, #000); color: #ffffff; }
 }
-button:active:not(:disabled) { transform: scale(.97); }
-button:disabled { opacity: .48; cursor: default; }
+button:active:not(:disabled) { transform: scale(.98); }
+button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input, textarea, select {
-  width: 100%; min-width: 0; min-height: 42px; padding: 9px 12px;
-  border: 1px solid var(--line); border-radius: 12px; background: var(--glass-strong); caret-color: var(--accent);
+  width: 100%; min-width: 0; min-height: 40px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--glass-strong); caret-color: var(--accent);
 }
 ::placeholder { color: var(--muted); opacity: 1; }
-label { display: block; margin: 15px 0 6px; font-size: .94rem; font-weight: 650; }
+label { display: block; margin: 15px 0 6px; font-size: .92rem; font-weight: 620; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 42px; margin: 0; font-weight: 500; overflow-wrap: anywhere; }
 .check input { width: 18px; min-height: 18px; height: 18px; flex: none; }
 /* Saklar di Pengaturan. */
 .setting .check input {
-  appearance: none; position: relative; width: 46px; height: 28px; min-height: 28px; padding: 0; order: 1; margin-left: auto;
-  border: 0; border-radius: 99px; background: light-dark(#b0bed0, #42516b); cursor: pointer; transition: background-color .2s;
+  appearance: none; position: relative; width: 44px; height: 26px; min-height: 26px; padding: 0; order: 1; margin-left: auto;
+  border: 1px solid var(--line); border-radius: 99px; background: light-dark(#b0bed0, #1c1c1c); cursor: pointer; transition: background-color .2s, border-color .2s;
 }
-.setting .check input::before { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: translate .28s var(--spring); }
-.setting .check input:checked { background: var(--accent); }
+.setting .check input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: light-dark(#fff, #a1a1aa); transition: translate .28s var(--spring), background-color .2s; }
+.setting .check input:checked { background: var(--action); border-color: transparent; }
 .setting .check input:checked::before { translate: 18px 0; background: var(--on-action); }
 @media (max-width: 859px) {
   button, .button { min-height: 42px; }
