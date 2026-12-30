@@ -39,18 +39,16 @@ pub const CSS: &[u8] = concat!(
 /// Aset statis Virtual AI Office (peta landscape dua lantai + fallback duplex/single + pack animasi V4 + V3).
 pub fn office_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     Some(match path {
-        "/Virtual-AI-Office-Landscape/office-landscape.png" => (
-            "image/png",
-            include_bytes!("../../web/Virtual-AI-Office-Landscape/office-landscape.png"),
-        ),
+        "/Virtual-AI-Office-Landscape/office-landscape.png" => {
+            ("image/png", include_bytes!("../../web/Virtual-AI-Office-Landscape/office-landscape.png"))
+        }
         "/Virtual-AI-Office-Landscape/map-guide.json" => (
             "application/json; charset=utf-8",
             include_bytes!("../../web/Virtual-AI-Office-Landscape/map-guide.json"),
         ),
-        "/Virtual-AI-Office-Duplex/office-duplex.png" => (
-            "image/png",
-            include_bytes!("../../web/Virtual-AI-Office-Duplex/office-duplex.png"),
-        ),
+        "/Virtual-AI-Office-Duplex/office-duplex.png" => {
+            ("image/png", include_bytes!("../../web/Virtual-AI-Office-Duplex/office-duplex.png"))
+        }
         "/Virtual-AI-Office-Duplex/map-guide.json" => (
             "application/json; charset=utf-8",
             include_bytes!("../../web/Virtual-AI-Office-Duplex/map-guide.json"),
@@ -63,67 +61,99 @@ pub fn office_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-01-kai/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-01-kai/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-01-kai/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-01-kai/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-01-kai/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-01-kai/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-02-maya/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-02-maya/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-02-maya/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-02-maya/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-02-maya/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-02-maya/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-03-raka/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-03-raka/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-03-raka/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-03-raka/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-03-raka/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-03-raka/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-04-mira/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-04-mira/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-04-mira/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-04-mira/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-04-mira/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-04-mira/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-05-nina/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-05-nina/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-05-nina/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-05-nina/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-05-nina/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-05-nina/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-06-arman/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-06-arman/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-06-arman/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-06-arman/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-06-arman/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-06-arman/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-07-luna/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-07-luna/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-07-luna/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-07-luna/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-07-luna/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-07-luna/portrait.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-08-sami/spritesheet.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-08-sami/spritesheet.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-08-sami/spritesheet.png"
+            ),
         ),
         "/Office-Casual-Animation-V4/assets/characters/agent-08-sami/portrait.png" => (
             "image/png",
-            include_bytes!("../../web/Office-Casual-Animation-V4/assets/characters/agent-08-sami/portrait.png"),
+            include_bytes!(
+                "../../web/Office-Casual-Animation-V4/assets/characters/agent-08-sami/portrait.png"
+            ),
         ),
         // Pack karakter V3 (dipertahankan untuk kompatibilitas)
         "/Office-Casual-Characters-V3/manifest.json" => (

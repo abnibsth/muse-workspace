@@ -24,8 +24,8 @@ use muse_core::{
     auth::{self, Pairing},
     backup::{self, Backup, BackupError},
     model::{
-        Account, Agent, AgentKind, CharacterAppearance, Data, Device, Group, GroupMode, Network,
-        NetworkKind, Prompt, Skill, TaskList,
+        Account, Agent, AgentKind, CharacterAppearance, Data, Device, Group, GroupMode, Network, NetworkKind,
+        Prompt, Skill, TaskList,
     },
     new_id, quota, skills,
     store::{self, StoreError},
@@ -1012,10 +1012,7 @@ async fn glance<E: Engine>(State(app): Shared<E>) -> Json<Value> {
     let mut map: serde_json::Map<String, Value> = app.engine.glance().await.into_iter().collect();
     let server_work: Vec<(String, String)> = {
         let active = app.active_work.lock().unwrap();
-        active
-            .iter()
-            .filter_map(|(id, labels)| labels.last().map(|l| (id.clone(), l.clone())))
-            .collect()
+        active.iter().filter_map(|(id, labels)| labels.last().map(|l| (id.clone(), l.clone()))).collect()
     };
     for (id, label) in server_work {
         let entry = map.entry(id).or_insert_with(|| json!({ "ok": true, "approvals": [], "last": "" }));
@@ -1882,10 +1879,7 @@ struct UpdateCheckQuery {
 
 const UPDATE_CACHE_MS: i64 = 15 * 60 * 1000;
 
-async fn check_update<E: Engine>(
-    State(app): Shared<E>,
-    Query(query): Query<UpdateCheckQuery>,
-) -> Outcome {
+async fn check_update<E: Engine>(State(app): Shared<E>, Query(query): Query<UpdateCheckQuery>) -> Outcome {
     let in_progress = app.updating.try_lock().is_err();
     if !query.force {
         if let Some(cached) = app.update_cache.lock().unwrap().clone() {
@@ -1898,9 +1892,7 @@ async fn check_update<E: Engine>(
             }
         }
     }
-    let info = updater::fetch_latest()
-        .await
-        .map_err(|code| Failure::new(StatusCode::BAD_GATEWAY, code))?;
+    let info = updater::fetch_latest().await.map_err(|code| Failure::new(StatusCode::BAD_GATEWAY, code))?;
     *app.update_cache.lock().unwrap() = Some(info.clone());
     let mut val = serde_json::to_value(info).unwrap_or_default();
     if let Some(obj) = val.as_object_mut() {
@@ -1910,14 +1902,10 @@ async fn check_update<E: Engine>(
 }
 
 async fn apply_update<E: Engine>(State(app): Shared<E>) -> Outcome {
-    let _guard = app
-        .updating
-        .try_lock()
-        .map_err(|_| Failure::new(StatusCode::CONFLICT, "sedang_memperbarui"))?;
+    let _guard =
+        app.updating.try_lock().map_err(|_| Failure::new(StatusCode::CONFLICT, "sedang_memperbarui"))?;
 
-    let info = updater::fetch_latest()
-        .await
-        .map_err(|code| Failure::new(StatusCode::BAD_GATEWAY, code))?;
+    let info = updater::fetch_latest().await.map_err(|code| Failure::new(StatusCode::BAD_GATEWAY, code))?;
     *app.update_cache.lock().unwrap() = Some(info.clone());
 
     if !info.available {
@@ -1927,13 +1915,11 @@ async fn apply_update<E: Engine>(State(app): Shared<E>) -> Outcome {
         return Err(Failure::new(StatusCode::CONFLICT, "installer_tidak_tersedia"));
     }
 
-    let installer = updater::download_and_stage(&info)
-        .await
-        .map_err(|code| match code {
-            "sudah_terbaru" | "installer_tidak_tersedia" => Failure::new(StatusCode::CONFLICT, code),
-            "waktu_habis" => Failure::new(StatusCode::GATEWAY_TIMEOUT, code),
-            _ => Failure::new(StatusCode::BAD_GATEWAY, code),
-        })?;
+    let installer = updater::download_and_stage(&info).await.map_err(|code| match code {
+        "sudah_terbaru" | "installer_tidak_tersedia" => Failure::new(StatusCode::CONFLICT, code),
+        "waktu_habis" => Failure::new(StatusCode::GATEWAY_TIMEOUT, code),
+        _ => Failure::new(StatusCode::BAD_GATEWAY, code),
+    })?;
 
     updater::spawn_installer_and_relaunch(&installer, std::process::id())
         .map_err(|code| Failure::new(StatusCode::INTERNAL_SERVER_ERROR, code))?;

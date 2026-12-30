@@ -204,10 +204,7 @@ pub fn parse_checksum(text: &str, filename: &str) -> Option<String> {
         let Some(rest) = parts.next() else { continue };
         let candidate = rest.trim_start_matches('*').trim_start_matches("./").to_ascii_lowercase();
         let candidate_base = candidate.rsplit(['/', '\\']).next().unwrap_or(&candidate);
-        if candidate_base == target
-            && hash.len() == 64
-            && hash.bytes().all(|b| b.is_ascii_hexdigit())
-        {
+        if candidate_base == target && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Some(hash.to_ascii_lowercase());
         }
     }
@@ -307,11 +304,8 @@ pub async fn download_and_stage(info: &UpdateInfo) -> Result<PathBuf, &'static s
     let _ = fs::remove_file(&installer);
     let path_str = installer.to_string_lossy().to_string();
 
-    let (code, _) = curl_output(
-        &["--fail", "--max-time", "300", "--output", &path_str, asset_url],
-        315,
-    )
-    .await?;
+    let (code, _) =
+        curl_output(&["--fail", "--max-time", "300", "--output", &path_str, asset_url], 315).await?;
     if code != 0 || !installer.is_file() {
         let _ = fs::remove_file(&installer);
         return Err("unduhan_gagal");
@@ -386,10 +380,8 @@ Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
     fs::write(&script_path, script).map_err(|_| "gagal_memasang")?;
 
     let ps_exe = system_bin("WindowsPowerShell\\v1.0\\powershell.exe");
-    let fallback_exe = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.to_str().map(str::to_string))
-        .unwrap_or_default();
+    let fallback_exe =
+        std::env::current_exe().ok().and_then(|p| p.to_str().map(str::to_string)).unwrap_or_default();
 
     std::process::Command::new(ps_exe)
         .args([
@@ -488,10 +480,7 @@ mod tests {
     fn parse_checksum_reads_standard_sha256sums() {
         let sum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let text = format!("{sum}  muse-workspace_0.8.0_x64-setup.exe\n");
-        assert_eq!(
-            parse_checksum(&text, "muse-workspace_0.8.0_x64-setup.exe").as_deref(),
-            Some(sum)
-        );
+        assert_eq!(parse_checksum(&text, "muse-workspace_0.8.0_x64-setup.exe").as_deref(), Some(sum));
         assert!(parse_checksum(&text, "other.exe").is_none());
     }
 }
