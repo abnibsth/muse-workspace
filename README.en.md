@@ -63,7 +63,7 @@ cargo build --locked
 .\mulai.cmd
 ```
 
-Open `http://localhost:7878` if the browser does not launch automatically. For subsequent launches, run `.\mulai.cmd`.
+Desktop opens in its own WebView2 window by default. Close to hide it, double-click the tray icon to restore it, or choose **Keluar** to quit. For Web, right-click the tray icon and choose **Buka Web di browser** (`http://localhost:7878`). Both modes share accounts but have separate device sessions. Windows notification links still open in the browser.
 
 ## Standalone Android
 

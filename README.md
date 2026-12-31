@@ -167,9 +167,15 @@ Jika paket rilis tersedia, buka halaman [Releases](https://github.com/abnibsth/m
 > [!NOTE]
 > Mode **`mulai.cmd`** menyimpan data lokal di folder `.data` dalam direktori proyek, sedangkan versi installer menyimpannya di `%LOCALAPPDATA%`. Buat [backup terenkripsi](#backup-dan-privasi) sebelum berpindah metode instalasi agar seluruh akun dan sesi dapat dipulihkan.
 
+## Desktop atau Web?
+
+- **Desktop (utama):** jalankan Muse Workspace untuk membuka jendela sendiri dengan WebView2. Tombol X menyembunyikan jendela. Klik dua kali ikon di dekat jam untuk membukanya kembali.
+- **Web (opsional):** klik kanan ikon di dekat jam, pilih **Buka Web di browser**. Dashboard lokal di `http://localhost:7878` memakai akun yang sama, tetapi sesi perangkat dan preferensi tampilan terpisah. Tautan notifikasi Windows masih dibuka di browser.
+- Untuk menghentikan aplikasi sepenuhnya, pilih **Keluar** di menu ikon tersebut.
+
 ## Akun pertama
 
-1. Saat aplikasi berjalan, browser akan membuka `http://localhost:7878` secara otomatis pada halaman **Beranda (Virtual AI Office)**.
+1. Jalankan Muse Workspace Desktop untuk membuka halaman **Beranda (Virtual AI Office)**.
 2. Klik **+ Tambah akun**, beri nama akun, lalu pilih **Tambah dan login**.
 3. Selesaikan login Muse di jendela yang terbuka hingga muncul pemberitahuan **berhasil login**.
 4. Karakter akun akan otomatis muncul di dalam kantor virtual. Buka menu **⋯** pada akun (di halaman **Akun** atau **Chat**) untuk memilih karakter V4, mengatur VPN khusus, menyematkan akun, atau mengekspor obrolan.
@@ -199,7 +205,7 @@ Untuk mengakses sesi Muse Workspace di laptop lewat browser HP:
    ```powershell
    tailscale serve --bg 7878
    ```
-4. Buka **Pengaturan → Hubungkan perangkat** di browser laptop, lalu pindai kode QR dari HP dalam 10 menit.
+4. Buka **Pengaturan → Hubungkan perangkat** di Desktop atau Web pada laptop, lalu pindai kode QR dari HP dalam 10 menit.
 
 > [!WARNING]
 > Gunakan **Tailscale Serve** (privat ke jaringan Tailscale Anda), bukan **Funnel**. Perangkat yang terhubung dapat mengendalikan akun Muse dan menyetujui tindakan. Cabut akses kapan saja melalui **Pengaturan → Perangkat terhubung**.
@@ -228,7 +234,7 @@ Muat ulang tab browser setelah server lokal kembali berjalan.
 
 | Gejala | Langkah perbaikan |
 | --- | --- |
-| Browser tidak terhubung ke `localhost:7878` | Pastikan aplikasi berjalan di system tray, lalu pilih **Buka muse-workspace**. |
+| Browser tidak terhubung ke `localhost:7878` | Pastikan aplikasi berjalan di system tray, lalu pilih **Buka Web di browser**. |
 | Karakter di Virtual Office terasa diam / tidak berjalan santai | Cek toggle aktivitas mandiri di kontrol kanan bawah kantor atau di **Pengaturan → Kantor Virtual**. |
 | Halaman Muse tidak terbaca atau gagal muat | Tekan **Tampilkan di sini** atau cek status koneksi VPN melalui **Pengaturan → Uji**. |
 | Build gagal dengan `os error 32` | Tutup aplikasi yang sedang berjalan (**Keluar** di tray) sebelum menjalankan `cargo build`. |

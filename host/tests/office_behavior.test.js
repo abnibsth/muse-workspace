@@ -253,6 +253,8 @@ test('selected character renders activity tooltip on canvas; 20 concurrent accou
   // Verify tooltip renders when an agent is clicked (selectedId)
   const target = env.OfficeCharacters.get('m-2');
   const arcade = env.map.activities.find((a) => a.id === 'arcade_cabinet');
+  // The random simulation may have ended mid-staircase, which overrides the arcade tooltip.
+  target.onStairs = false;
   target.idlePlan = { kind: 'object', activityType: 'play_arcade', object: arcade, durationSec: 12 };
   target.animState = 'idle';
 

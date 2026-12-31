@@ -111,6 +111,7 @@ pub struct App<E> {
     data: Mutex<Data>,
     path: PathBuf,
     pairing: Mutex<Option<Pairing>>,
+    launches: Mutex<[Option<Pairing>; 2]>,
     /// Nama `.ts.net` laptop ini, bila Tailscale aktif.
     remote_host: Mutex<Option<String>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -177,6 +178,7 @@ impl<E: Engine> App<E> {
             data: Mutex::new(data),
             path,
             pairing: Mutex::default(),
+            launches: Mutex::default(),
             remote_host: Mutex::default(),
             locks: Mutex::default(),
             running: Mutex::default(),
@@ -207,8 +209,13 @@ impl<E: Engine> App<E> {
         code
     }
 
-    pub fn has_devices(&self) -> bool {
-        !self.data.lock().unwrap().devices.is_empty()
+    // Jangan batalkan QR perangkat lain ketika dashboard dibuka.
+    pub fn launch_code(&self, desktop: bool) -> String {
+        let pairing = Pairing::new(now_ms());
+        let index = usize::from(desktop);
+        let code = format!("{index}:{}", pairing.code());
+        self.launches.lock().unwrap()[index] = Some(pairing);
+        code
     }
 
     pub fn set_remote_host(&self, host: Option<String>) {
@@ -521,9 +528,19 @@ struct PairBody {
     name: String,
 }
 
-async fn pair<E: Engine>(State(app): Shared<E>, Json(body): Json<PairBody>) -> Outcome<Response> {
+async fn pair<E: Engine>(
+    State(app): Shared<E>,
+    axum::Extension(IsLocal(local)): axum::Extension<IsLocal>,
+    Json(body): Json<PairBody>,
+) -> Outcome<Response> {
     let name = required(&body.name, 60)?;
-    let ok = app.pairing.lock().unwrap().as_mut().is_some_and(|p| p.redeem(&body.code, now_ms()));
+    let ok = match body.code.split_once(':') {
+        Some((mode @ ("0" | "1"), code)) if local => app.launches.lock().unwrap()[usize::from(mode == "1")]
+            .as_mut()
+            .is_some_and(|p| p.redeem(code, now_ms())),
+        Some(_) => false,
+        None => app.pairing.lock().unwrap().as_mut().is_some_and(|p| p.redeem(&body.code, now_ms())),
+    };
     if !ok {
         return Err(Failure::new(StatusCode::FORBIDDEN, "kode_salah"));
     }

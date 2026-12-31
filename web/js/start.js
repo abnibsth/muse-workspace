@@ -26,7 +26,14 @@ const refreshStale = guard(async () => {
   await refreshMany(state.accounts.filter((a) => a.logged_in && Date.now() - (a.quota?.updated_at_ms ?? 0) > STALE_MS));
 });
 
+const isDesktop = window.__MUSE_DESKTOP__ === true;
+if (isDesktop) {
+  document.title = 'Muse Workspace | Desktop';
+  $('workspace-mode').textContent = 'Desktop';
+}
+
 function deviceName() {
+  if (isDesktop) return 'Muse Workspace Desktop';
   const ua = navigator.userAgent;
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone' : /Windows/.test(ua) ? 'Windows' : 'Perangkat';
   const browser = /Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : 'Safari';
@@ -80,6 +87,6 @@ window.addEventListener('hashchange', () => { if (location.hash) start(); });
 wide.addEventListener('change', () => go(document.body.dataset.tab));
 setInterval(refreshStale, 60000);
 setInterval(refreshUnread, 3000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+if (!isDesktop && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 VirtualOffice.init();
 start();

@@ -1441,3 +1441,20 @@ async fn update_endpoints_enforce_local_only_and_prevent_concurrent_apply() {
     assert_eq!(dup.status, StatusCode::CONFLICT);
     assert_eq!(dup.json()["error"], "sedang_memperbarui");
 }
+
+#[tokio::test]
+async fn desktop_and_web_launch_do_not_cancel_phone_pairing() {
+    let c = Client::unpaired().await;
+    let phone = c.app.new_code();
+    let desktop = c.app.launch_code(true);
+    let web = c.app.launch_code(false);
+    for code in [desktop, web] {
+        let body = json!({"code":code,"name":"Laptop"});
+        let mut forwarded = c.request("POST", "/api/pair", LOCAL, Some(body.clone()));
+        forwarded.headers_mut().insert("x-forwarded-for", "100.64.0.1".parse().unwrap());
+        assert_eq!(c.raw(forwarded).await.status, StatusCode::FORBIDDEN);
+        assert_eq!(c.post("/api/pair", body.clone()).await.status, 200);
+        assert_eq!(c.post("/api/pair", body).await.status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(c.post("/api/pair", json!({"code":phone,"name":"HP"})).await.status, 200);
+}

@@ -57,10 +57,76 @@ fn toast(title: &str, body: &str, hash: &str) {
 
 /// Membuka web dengan kode sekali pakai, agar browser di laptop langsung terhubung.
 fn open_web(app: &AppHandle, tab: &str) {
-    let code = app.state::<Server>().new_code();
+    let code = app.state::<Server>().launch_code(false);
     if let Err(e) = open::that(format!("http://localhost:{PORT}/#code={code}&tab={tab}")) {
         eprintln!("gagal membuka browser: {e}");
     }
+}
+
+fn local_dashboard(url: &tauri::Url) -> bool {
+    url.scheme() == "http"
+        && url.host_str() == Some("localhost")
+        && url.port() == Some(PORT)
+        && url.path() == "/"
+}
+
+fn desktop(app: &AppHandle, settings: bool) -> Result<(), Box<dyn Error>> {
+    use tauri::{webview::NewWindowResponse, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+    // Serialisasi klik cepat dari tray dan peluncuran kedua.
+    static OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = OPEN.lock().unwrap();
+    if let Some(win) = app.get_webview_window("dashboard") {
+        win.show()?;
+        win.unminimize()?;
+        win.set_focus()?;
+        if settings {
+            win.eval("location.hash = 'tab=pengaturan'")?;
+        }
+        return Ok(());
+    }
+    let code = app.state::<Server>().launch_code(true);
+    let tab = if settings { "pengaturan" } else { "beranda" };
+    let url = format!("http://localhost:{PORT}/#code={code}&tab={tab}").parse()?;
+    let win = WebviewWindowBuilder::new(app, "dashboard", WebviewUrl::External(url))
+        .title("Muse Workspace | Desktop")
+        .inner_size(1180.0, 760.0)
+        .min_inner_size(720.0, 480.0)
+        .center()
+        .data_directory(data_dir(app)?.join("dashboard"))
+        .initialization_script("window.__MUSE_DESKTOP__ = true;")
+        .on_navigation(local_dashboard)
+        .on_new_window(|url, _| {
+            if url.scheme() == "https" {
+                let _ = open::that_detached(url.as_str());
+            }
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    let handle = win.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            if handle.hide().is_ok() {
+                api.prevent_close();
+            }
+        }
+    });
+    Ok(())
+}
+
+fn open_desktop(app: &AppHandle, settings: bool) {
+    // WebView2 tidak boleh dibuat secara sinkron di callback event Windows.
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if app.try_state::<Server>().is_some() {
+            if let Err(e) = desktop(&app, settings) {
+                eprintln!("Desktop gagal dibuka: {e}");
+                rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning)
+                    .set_title("Muse Workspace | Desktop")
+                    .set_description("Jendela Desktop gagal dibuka. Gunakan Buka Web dari ikon di dekat jam dan periksa instalasi WebView2.")
+                    .show();
+            }
+        }
+    });
 }
 
 /// Nama laptop ini di Tailscale, misalnya `laptop.contoh.ts.net`.
@@ -96,7 +162,6 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn Error>> {
             eprintln!("server berhenti: {e}");
         }
     });
-    let first_run = !server.has_devices();
     tauri::async_runtime::spawn(api::watch(server.clone()));
     tauri::async_runtime::spawn(async move {
         loop {
@@ -111,7 +176,8 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let menu = Menu::with_items(
         app,
         &[
-            &item("beranda", "Buka muse-workspace")?,
+            &item("beranda", "Buka Desktop")?,
+            &item("web", "Buka Web di browser")?,
             &item("pengaturan", "Hubungkan perangkat")?,
             &item("keluar", "Keluar")?,
         ],
@@ -123,23 +189,23 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn Error>> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "keluar" => app.exit(0),
-            tab => open_web(app, tab),
+            "web" => open_web(app, "beranda"),
+            "pengaturan" => open_desktop(app, true),
+            _ => open_desktop(app, false),
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::DoubleClick { .. } = event {
-                open_web(tray.app_handle(), "beranda");
+                open_desktop(tray.app_handle(), false);
             }
         })
         .build(app)?;
-    if first_run {
-        open_web(app, "beranda");
-    }
+    open_desktop(app, false);
     Ok(())
 }
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_web(app, "beranda")))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_desktop(app, false)))
         .setup(|app| {
             if let Err(e) = setup(app.handle()) {
                 rfd::MessageDialog::new()
@@ -162,4 +228,17 @@ fn main() {
                 api.prevent_exit();
             }
         });
+}
+
+#[test]
+fn dashboard_only_accepts_its_local_page() {
+    assert!(local_dashboard(&"http://localhost:7878/#tab=pengaturan".parse().unwrap()));
+    for url in [
+        "http://localhost:7879/",
+        "http://localhost:7878/api/state",
+        "https://example.org/",
+        "http://localhost.example.org:7878/",
+    ] {
+        assert!(!local_dashboard(&url.parse().unwrap()));
+    }
 }
