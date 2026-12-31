@@ -1,61 +1,60 @@
 /* Sisa kuota didaftarkan sebagai angka agar cincinnya bisa bergerak halus. */
 @property --left { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@font-face {
+  font-family: Jakarta; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url('/fonts/jakarta.woff2') format('woff2');
+}
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#172232, #f5f5f5);
-  --soft: light-dark(#36475d, #d4d4d8);
-  --muted: light-dark(#52627a, #a1a1aa);
-  --ambient: light-dark(#e7ecf3, #000000);
-  --page: light-dark(#f0f4f9, #0a0a0a);
-  --surface: light-dark(#fafcff, #111111);
-  --well: light-dark(#e3ebf5, #1c1c1c);
-  --line: light-dark(#cfd9e7, #262626);
-  --accent: light-dark(#285282, #f5f5f5);
-  --tint: light-dark(#dde9fa, #1c1c1c);
-  --action: light-dark(#23446b, #ffffff);
-  --on-action: light-dark(#fff, #000000);
-  /* Status fungsional — dipakai hanya pada indikator kecil */
-  --green: light-dark(#23604e, #34d399);
-  --status-working: light-dark(#285282, #60a5fa);
-  --warning: light-dark(#795019, #f59e0b);
-  --danger: light-dark(#a02743, #ef4444);
-  --signal: light-dark(#71532d, #f59e0b);
-  --call: light-dark(#eaddc8, #111111);
-  --on-call: light-dark(#5a3c17, #f5f5f5);
-  --glass: light-dark(rgb(249 252 255 / .72), #0a0a0a);
-  --glass-strong: light-dark(rgb(249 252 255 / .94), #111111);
-  --glass-float: light-dark(rgb(249 252 255 / .94), rgb(17 17 17 / .88));
-  --edge: light-dark(rgb(112 138 173 / .27), #262626);
-  --shine: light-dark(rgb(255 255 255 / .92), transparent);
-  --shadow: light-dark(rgb(46 73 109 / .11), rgb(0 0 0 / .65));
-  --ice-light: light-dark(#c7d8ef, transparent);
-  --edge-light: light-dark(#fafcff, transparent);
-  --grid-line: light-dark(rgb(122 149 180 / .15), transparent);
-  --brand: light-dark(#101216, #f5f5f5);
-  --radius-panel: 20px;
-  --radius-card: 16px;
-  --radius-control: 10px;
-  --surface-shadow: inset 0 1px var(--shine), 0 8px 28px var(--shadow);
-  --glass-blur: blur(18px) saturate(1.15);
-  --ease: cubic-bezier(.23,1,.32,1);
-  --spring: linear(0, .36 9%, .84 20%, 1.06 30%, 1.09 37%, 1.03 52%, .99 68%, 1);
+  --ink: light-dark(#171817, #fafafa);
+  --soft: light-dark(#343632, #dedede);
+  --muted: light-dark(#50524f, #bdbdbd);
+  --ambient: light-dark(#eeedea, #000000);
+  --page: light-dark(#f4f3f0, #090909);
+  --surface: light-dark(#fcfcfb, #181818);
+  --well: light-dark(rgb(33 32 27 / .075), rgb(255 255 255 / .1));
+  --line: light-dark(rgb(29 28 25 / .16), rgb(255 255 255 / .18));
+  --accent: var(--ink);
+  --tint: light-dark(rgb(255 255 255 / .65), rgb(255 255 255 / .15));
+  --action: light-dark(#20211f, #f8f8f8);
+  --on-action: light-dark(white, black);
+  --green: light-dark(#126042, #60d8a8);
+  --status-ready: var(--green);
+  --status-working: light-dark(#146058, #93e1d7);
+  --warning: light-dark(#714300, #ffc367);
+  --danger: light-dark(#a02136, #ff8989);
+  --signal: var(--warning);
+  --call: light-dark(#f3e7d0, #2d2417);
+  --on-call: light-dark(#583409, #ffdda0);
+  --glass: light-dark(rgb(255 255 255 / .29), rgb(27 27 27 / .36));
+  --glass-strong: light-dark(rgb(255 255 255 / .43), rgb(255 255 255 / .075));
+  --glass-float: light-dark(rgb(255 255 255 / .45), rgb(5 5 5 / .45));
+  --edge: light-dark(rgb(40 36 27 / .105), rgb(255 255 255 / .115));
+  --rim: light-dark(rgb(255 255 255 / .68), rgb(255 255 255 / .16));
+  --shine: light-dark(rgb(255 255 255 / .94), rgb(255 255 255 / .23));
+  --shadow: light-dark(rgb(48 42 28 / .095), rgb(0 0 0 / .52));
+  --brand: var(--ink);
+  --radius-panel: 24px;
+  --radius-card: 15px;
+  --radius-control: 11px;
+  --radius-btn: var(--radius-control);
+  --hover: var(--well);
+  --edge-strong: var(--line);
+  --surface-shadow: inset 0 1px var(--shine), inset 0 -1px var(--edge), 0 3px 7px var(--shadow), 0 14px 36px -9px var(--shadow);
+  --glass-blur: blur(28px) saturate(1.12);
+  --lens: blur(36px) saturate(1.06) brightness(1.12);
+  --ease: cubic-bezier(.2,.72,.22,1);
+  --spring: var(--ease);
   --panel: clamp(300px, 23vw, 350px);
   --pad: clamp(16px, 2.2vw, 34px);
-  font: 14px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 14px/1.55 Jakarta, -apple-system, "Segoe UI Variable", system-ui, sans-serif;
   color: var(--ink);
   background: var(--ambient);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
   accent-color: var(--accent);
 }
-:root[data-theme=dark] {
-  --radius-panel: 12px;
-  --radius-card: 10px;
-  --radius-control: 8px;
-  --surface-shadow: none;
-  --glass-blur: blur(14px);
-}
-/* Tanda pengenal avatar: di dark mode tetap monokrom elegan tanpa warna pastel berlebih. */
+:root[data-theme=dark] { --lens: blur(36px) saturate(.9) brightness(.55); }
 .tone-0 { --room: light-dark(#d8e6f8, #1c1c1c); }
 .tone-1 { --room: light-dark(#e1e1f3, #202020); }
 .tone-2 { --room: light-dark(#d8e8e7, #1a1a1a); }
@@ -64,17 +63,20 @@
 .tone-5 { --room: light-dark(#e7e5e0, #222222); }
 .tone-6 { --room: light-dark(#e9e2ed, #1b1b1b); }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent; }
-::selection { background: var(--tint); color: var(--ink); }
+::selection { background: var(--action); color: var(--on-action); }
 body, h1, h2, h3, p, ul { margin: 0; padding: 0; }
 body {
   min-height: 100dvh;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse at 82% 4%, var(--ice-light), transparent 58%),
-    radial-gradient(ellipse at 8% 96%, var(--edge-light), transparent 62%),
-    var(--ambient);
+  background: var(--ambient);
+  isolation: isolate;
 }
-:root[data-theme=dark] body { background: #000000; }
+/* Static cut-glass relief. Only the chrome samples it; no animated backdrop. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: url('/crystal.svg') center / cover no-repeat;
+}
+:root[data-theme=dark] body::before { filter: invert(1); opacity: .56; }
 h1, h2, h3 { font-weight: 720; line-height: 1.16; letter-spacing: -.03em; text-wrap: balance; }
 h1 { font-size: 1.35rem; }
 h2 { font-size: 1.2rem; }
@@ -127,9 +129,9 @@ label { display: block; margin: 15px 0 6px; font-size: .92rem; font-weight: 620;
 /* Saklar di Pengaturan. */
 .setting .check input {
   appearance: none; position: relative; width: 44px; height: 26px; min-height: 26px; padding: 0; order: 1; margin-left: auto;
-  border: 1px solid var(--line); border-radius: 99px; background: light-dark(#b0bed0, #1c1c1c); cursor: pointer; transition: background-color .2s, border-color .2s;
+  border: 1px solid var(--line); border-radius: 99px; background: light-dark(#aaa9a5, #1c1c1c); cursor: pointer; transition: background-color .2s, border-color .2s;
 }
-.setting .check input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: light-dark(#fff, #a1a1aa); transition: translate .28s var(--spring), background-color .2s; }
+.setting .check input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: light-dark(#fff, #ababab); transition: translate .28s var(--spring), background-color .2s; }
 .setting .check input:checked { background: var(--action); border-color: transparent; }
 .setting .check input:checked::before { translate: 18px 0; background: var(--on-action); }
 @media (max-width: 859px) {

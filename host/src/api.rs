@@ -1964,6 +1964,7 @@ async fn page(request: Request) -> Response {
         "/icon-192.png" => ("image/png", include_bytes!("../../web/icon-192.png")),
         "/icon-512.png" => ("image/png", include_bytes!("../../web/icon-512.png")),
         "/icon-dark.png" => ("image/png", include_bytes!("../../web/icon-dark.png")),
+        "/crystal.svg" => ("image/svg+xml", include_bytes!("../../web/crystal.svg")),
         "/logo.svg" => ("image/svg+xml", include_bytes!("../../web/logo.svg")),
         other => match crate::assets::office_asset(other) {
             Some(asset) => asset,

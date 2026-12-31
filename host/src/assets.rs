@@ -33,6 +33,7 @@ pub const CSS: &[u8] = concat!(
     include_str!("../../web/css/pages.css"),
     include_str!("../../web/css/explore.css"),
     include_str!("../../web/css/office.css"),
+    include_str!("../../web/css/crystal.css"),
 )
 .as_bytes();
 

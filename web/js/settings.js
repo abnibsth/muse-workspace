@@ -46,7 +46,7 @@ const oldTheme = localStorage.getItem('tema');
 const themePreference = ({ nila: 'dark', meja: 'light' })[oldTheme] ?? oldTheme;
 $('theme').value = [...$('theme').options].some((o) => o.value === themePreference) ? themePreference : 'light dark';
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const SWATCHES = { 'light dark': ['#0a0a0a', '#e7ecf3', '#ffffff'], light: ['#d8e3f2', '#f3f6fb', '#23446b'], dark: ['#0a0a0a', '#000000', '#ffffff'] };
+const SWATCHES = { 'light dark': ['#0a0a0a', '#eeedea', '#ffffff'], light: ['#d8d6d0', '#ffffff', '#20211f'], dark: ['#0a0a0a', '#000000', '#ffffff'] };
 $('theme-picks').replaceChildren(...[...$('theme').options].map((o) => {
   const preview = h('i');
   ['--a', '--b', '--c'].forEach((name, i) => preview.style.setProperty(name, SWATCHES[o.value][i]));
@@ -63,7 +63,7 @@ function applyTheme() {
   button.replaceChildren(icon(dark ? 'light' : 'dark'));
   button.ariaLabel = button.title = dark ? 'Gunakan tema terang' : 'Gunakan tema gelap';
   $('favicon').href = dark ? '/icon-dark.png' : '/icon-192.png';
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#e7ecf3';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#eeedea';
   window.onOfficePrefsChange?.();
 }
 systemDark.addEventListener('change', applyTheme);

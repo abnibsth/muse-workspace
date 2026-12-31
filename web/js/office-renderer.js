@@ -20,7 +20,7 @@ const OfficeRenderer = (() => {
   }
 
   function create(canvas) {
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: true });
     let width = 0;
     let height = 0;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -451,8 +451,7 @@ const OfficeRenderer = (() => {
 
       // Latar luar di sekeliling bingkai peta: pure black #000000 pada dark mode agar pixel art kantor menjadi fokus utama.
       // TIDAK pernah memberi filter atau overlay gelap di atas peta kantor maupun karakter V4.
-      ctx.fillStyle = dark ? '#000000' : '#dce6dd';
-      ctx.fillRect(0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
 
       // Transformasi kamera untuk peta & karakter pixel art
       ctx.save();
@@ -553,12 +552,12 @@ const OfficeRenderer = (() => {
         if (isSelected || isHovered) {
           ctx.save();
           ctx.strokeStyle = isSelected
-            ? (dark ? '#f5f5f5' : '#2c64b0')
-            : (dark ? 'rgba(245, 245, 245, 0.55)' : 'rgba(44, 100, 176, 0.55)');
+            ? (dark ? '#f5f5f5' : '#222321')
+            : (dark ? 'rgba(245, 245, 245, 0.55)' : 'rgba(38, 39, 37, 0.55)');
           ctx.lineWidth = isSelected ? 2.2 : 1.5;
           ctx.fillStyle = isSelected
-            ? (dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(84, 152, 240, 0.22)')
-            : (dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(84, 152, 240, 0.12)');
+            ? (dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.22)')
+            : (dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.12)');
           ctx.beginPath();
           ctx.ellipse(cx, bottomY + 1.5, 14, 5.8, 0, 0, Math.PI * 2);
           ctx.fill();
