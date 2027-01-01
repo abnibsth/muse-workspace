@@ -87,7 +87,7 @@ fn desktop(app: &AppHandle, settings: bool) -> Result<(), Box<dyn Error>> {
     let code = app.state::<Server>().launch_code(true);
     let tab = if settings { "pengaturan" } else { "beranda" };
     let url = format!("http://localhost:{PORT}/#code={code}&tab={tab}").parse()?;
-    let win = WebviewWindowBuilder::new(app, "dashboard", WebviewUrl::External(url))
+    let mut builder = WebviewWindowBuilder::new(app, "dashboard", WebviewUrl::External(url))
         .title("Muse Workspace | Desktop")
         .inner_size(1180.0, 760.0)
         .min_inner_size(720.0, 480.0)
@@ -100,8 +100,11 @@ fn desktop(app: &AppHandle, settings: bool) -> Result<(), Box<dyn Error>> {
                 let _ = open::that_detached(url.as_str());
             }
             NewWindowResponse::Deny
-        })
-        .build()?;
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone())?;
+    }
+    let win = builder.build()?;
     let handle = win.clone();
     win.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {

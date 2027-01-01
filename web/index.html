@@ -55,6 +55,27 @@
         <span class="topbar-divider" aria-hidden="true">/</span>
         <strong id="page-title">Beranda</strong>
       </div>
+      <div class="office-summary" role="group" aria-label="Ringkasan agen kantor">
+        <span class="office-stat"><span class="dot"></span><span>Agen</span> <strong id="office-stat-total">0</strong></span>
+        <span class="office-stat ready"><span class="dot"></span><span>Siap</span> <strong id="office-stat-ready">0</strong></span>
+        <span class="office-stat working"><span class="dot"></span><span>Bekerja</span> <strong id="office-stat-working">0</strong></span>
+        <button type="button" class="office-stat approval" id="office-stat-approval-wrap" disabled title="Lihat permintaan persetujuan Muse"><span class="dot"></span><span>Persetujuan</span> <strong id="office-stat-approval">0</strong></button>
+      </div>
+      <button type="button" id="office-clock" popovertarget="office-environment-popover" aria-haspopup="dialog" aria-controls="office-environment-popover" title="Atur lingkungan kantor" hidden>
+        <span id="office-phase-icon" aria-hidden="true"></span>
+        <span class="sr">Waktu lokal</span><time id="office-local-time">--:--</time>
+        <span id="office-phase"></span><span class="sr">Atur lingkungan kantor</span>
+        <span data-icon="chevronDown" aria-hidden="true"></span>
+      </button>
+      <section id="office-environment-popover" popover role="dialog" aria-labelledby="office-quick-title" class="setting office-glass">
+        <header>
+          <h2 id="office-quick-title">Lingkungan Kantor</h2>
+          <button type="button" class="bare" data-icon="close" autofocus popovertarget="office-environment-popover" popovertargetaction="hide" aria-label="Tutup"></button>
+        </header>
+        <p id="office-conditions"></p>
+        <div class="environment-fields" id="office-quick-fields"></div>
+        <button id="office-open-settings" data-icon="settings">Semua pengaturan kantor</button>
+      </section>
       <div class="search" id="board-search-wrap" data-icon="search">
         <input id="board-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun di papan" autocomplete="off">
       </div>
@@ -100,13 +121,8 @@
         <canvas id="office-canvas" role="img" aria-label="Kantor Virtual AI interaktif menampilkan aktivitas akun Muse"></canvas>
 
         <div class="office-hud-top">
-          <div class="office-summary office-glass" role="status" aria-label="Ringkasan agen kantor">
-            <span class="office-stat"><span class="dot"></span>Agen <strong id="office-stat-total">0</strong></span>
-            <span class="office-stat ready"><span class="dot"></span>Siap <strong id="office-stat-ready">0</strong></span>
-            <span class="office-stat working"><span class="dot"></span>Bekerja <strong id="office-stat-working">0</strong></span>
-            <button type="button" class="office-stat approval" id="office-stat-approval-wrap" title="Lihat permintaan persetujuan Muse"><span class="dot"></span>Persetujuan <strong id="office-stat-approval">0</strong></button>
-          </div>
           <div class="office-top-actions office-glass">
+            <button id="office-sound" class="bare" data-icon="muted" aria-pressed="false" title="Suara kantor" aria-label="Suara kantor"></button>
             <button id="office-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
             <button class="primary" id="office-add-account" data-icon="plus">Tambah akun</button>
           </div>
@@ -120,6 +136,8 @@
           <button id="office-zoom-in" data-icon="zoomIn" title="Perbesar tampilan" aria-label="Perbesar tampilan"></button>
           <span class="office-divider" aria-hidden="true"></span>
           <button id="office-reset-cam" data-icon="reset" title="Reset kamera" aria-label="Reset kamera"></button>
+          <button id="office-focus" disabled data-icon="focus" title="Fokus pada agen" aria-label="Fokus pada agen"></button>
+          <button id="office-follow" disabled data-icon="follow" aria-pressed="false" title="Ikuti agen" aria-label="Ikuti agen"></button>
           <button id="office-toggle-auto" data-icon="coffee" aria-pressed="true" title="Matikan aktivitas mandiri agen" aria-label="Matikan aktivitas mandiri agen"></button>
           <button id="office-toggle-anim" data-icon="motion" aria-pressed="false" title="Matikan animasi kantor" aria-label="Matikan animasi kantor"></button>
           <button id="office-fullscreen" data-icon="fullscreen" aria-pressed="false" title="Layar penuh" aria-label="Layar penuh"></button>
@@ -329,10 +347,69 @@
         </select>
         <p id="motion-note"></p>
       </section>
-      <section class="setting">
-        <h3>Kantor Virtual</h3>
+      <section class="setting" id="office-environment" aria-labelledby="office-environment-title">
+        <h3 id="office-environment-title" tabindex="-1">Lingkungan Kantor</h3>
+        <div class="environment-fields">
+          <label data-quick>Waktu kantor
+            <select data-office-pref="time">
+              <option value="auto">Otomatis · waktu lokal</option>
+              <option value="sunrise">Sunrise</option>
+              <option value="morning">Morning</option>
+              <option value="daylight">Daylight</option>
+              <option value="afternoon">Afternoon</option>
+              <option value="golden">Golden Hour</option>
+              <option value="evening">Evening</option>
+              <option value="night">Night</option>
+              <option value="custom">Atur jam sendiri</option>
+            </select>
+          </label>
+          <label data-quick hidden>Jam khusus<input type="time" data-office-pref="custom" required></label>
+          <label data-quick>Cuaca
+            <select data-office-pref="weather">
+              <option value="clear">Cerah</option>
+              <option value="cloudy">Berawan</option>
+              <option value="rain">Hujan</option>
+              <option value="storm">Badai</option>
+              <option value="fog">Berkabut</option>
+              <option value="auto">Otomatis · simulasi</option>
+            </select>
+          </label>
+          <label class="check" data-quick><input type="checkbox" data-office-pref="lighting">Pencahayaan dinamis</label>
+          <label class="check"><input type="checkbox" data-office-pref="windows">Pemandangan jendela</label>
+          <label class="check"><input type="checkbox" data-office-pref="furniture">Animasi perabot</label>
+          <label class="check"><input type="checkbox" data-office-pref="shadows">Bayangan</label>
+          <label>Kualitas grafis
+            <select data-office-pref="quality">
+              <option value="low">Rendah</option>
+              <option value="balanced">Seimbang</option>
+              <option value="high">Tinggi</option>
+            </select>
+          </label>
+        </div>
+        <h4>Agen dan kamera</h4>
+        <div class="environment-fields">
+          <label class="check"><input type="checkbox" data-office-pref="animation">Animasi kantor</label>
+          <label class="check"><input type="checkbox" data-office-pref="names">Tampilkan nama agen</label>
+          <label class="check"><input type="checkbox" data-office-pref="follow">Ikuti agen saat dipilih</label>
+          <label>Ukuran agen<input type="range" data-office-pref="scale" min="0.7" max="1.8" step="0.1"><span class="range-value" aria-hidden="true"></span></label>
+          <label>Kecepatan agen<input type="range" data-office-pref="speed" min="0.4" max="2" step="0.1"><span class="range-value" aria-hidden="true"></span></label>
+        </div>
         <label class="check"><input type="checkbox" id="office-autonomous" checked> Aktifkan aktivitas mandiri agen saat tidak sedang bekerja</label>
         <p>Agen yang sedang siap akan berjalan santai, membuat kopi, membaca, bermain, atau mengobrol secara visual tanpa mengirim pesan atau memakai kuota Muse.</p>
+        <h4>Suara</h4>
+        <div class="environment-fields">
+          <label class="check" data-quick><input type="checkbox" data-office-pref="audio">Suara kantor</label>
+          <label data-quick>Volume<input type="range" data-office-pref="volume" min="0" max="1" step="0.01"><span class="range-value" aria-hidden="true"></span></label>
+          <label>Suara latar
+            <select data-office-pref="ambience">
+              <option value="office">Kantor</option>
+              <option value="rain">Hujan</option>
+              <option value="night">Malam</option>
+              <option value="auto">Otomatis</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" data-office-pref="effects">Efek suara agen</label>
+        </div>
       </section>
       <section class="setting">
         <h3>Notifikasi</h3>

@@ -1,5 +1,5 @@
 // Menyimpan tampilan saja agar aplikasi tetap terbuka saat laptop mati. /api/ tidak pernah disimpan.
-const CACHE = 'mw-19';
+const CACHE = 'mw-21';
 const FILES = [
   '/',
   '/app.js',
@@ -37,7 +37,7 @@ const FILES = [
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const old of ['mw-1', 'mw-2', 'mw-3', 'mw-4', 'mw-5', 'mw-6', 'mw-7', 'mw-8', 'mw-9', 'mw-10', 'mw-11', 'mw-12', 'mw-13', 'mw-14', 'mw-15', 'mw-16', 'mw-17', 'mw-18']) {
+  for (const old of ['mw-1', 'mw-2', 'mw-3', 'mw-4', 'mw-5', 'mw-6', 'mw-7', 'mw-8', 'mw-9', 'mw-10', 'mw-11', 'mw-12', 'mw-13', 'mw-14', 'mw-15', 'mw-16', 'mw-17', 'mw-18', 'mw-19']) {
     await caches.delete(old);
   }
   await self.clients.claim();

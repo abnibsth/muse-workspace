@@ -9,9 +9,9 @@ const OfficeRenderer = (() => {
     return c * c * (3 - 2 * c);
   }
 
-  function drawDims() {
+  function drawDims(multiplier) {
     const { frameWidth, frameHeight } = OfficeSprites.getFrameSpec();
-    const scale = OfficeSprites.DISPLAY_SCALE || 0.36;
+    const scale = (OfficeSprites.DISPLAY_SCALE || 0.36) * multiplier;
     return {
       scale,
       drawW: Math.round(frameWidth * scale),
@@ -37,6 +37,10 @@ const OfficeRenderer = (() => {
     };
 
     let clock = 0;
+    let characterScale = 1;
+    let followId = null;
+    let focusId = null;
+    let nameHits = [];
     let approvalHits = []; // [{ ch, x0, y0, w, h, cx, cy }]
 
     function isDark() {
@@ -122,7 +126,7 @@ const OfficeRenderer = (() => {
 
     function characterLayout(ch, map, pose) {
       const cell = map?.cell || OfficeMap.CELL;
-      const { scale, drawW, drawH } = drawDims();
+      const { scale, drawW, drawH } = drawDims(characterScale);
       const [, originY] = OfficeSprites.getOrigin();
       const x = typeof ch.wx === 'number' ? ch.wx : (ch.tx + 0.5) * cell;
       const floorY = typeof ch.wy === 'number' ? ch.wy : (ch.ty + 0.72) * cell;
@@ -144,7 +148,7 @@ const OfficeRenderer = (() => {
       const seat = sit > 0 ? (ch.seatTarget || deskFallback) : null;
 
       if (!seat) {
-        const labelTopY = floorY - Math.round((138 - 8) * scale);
+        const labelTopY = drawTopY + 8 * scale;
         return {
           x,
           floorY,
@@ -171,7 +175,7 @@ const OfficeRenderer = (() => {
         : approachFloorY + (seat.chairFloor - approachFloorY) * e;
       // Frame duduk V4 (14/15) memiliki kepala ~20 px lebih rendah di dalam sel 96x144 -> kalibrasi posisi label & hitbox.
       const headOffsetInCell = 8 + 20 * e;
-      const labelTopY = floorY - Math.round((138 - headOffsetInCell) * scale);
+      const labelTopY = drawTopY + headOffsetInCell * scale;
 
       let clipBottomY = null;
       if (seat.clipSeated && seat.backY !== null && seat.backH !== null && e > 0.25) {
@@ -253,6 +257,37 @@ const OfficeRenderer = (() => {
       }
     }
 
+    // Resolve ids against live world positions, including stair traversal and floor changes.
+    function follow(id) {
+      followId = id ?? null;
+      focusId = followId;
+      camera.targetX = camera.targetY = camera.targetZoom = null;
+    }
+
+    function focus(id) {
+      follow(null);
+      focusId = id;
+    }
+
+    function trackCharacter(placements, selectedId) {
+      const id = focusId ?? followId;
+      if (id == null) return;
+      const target = placements.find(p => p.ch.id === id);
+      if (!target) {
+        follow(null);
+        return;
+      }
+      // Zoom on acquisition only; retain the user's wheel zoom during tracking.
+      if (focusId != null) {
+        camera.targetZoom = Math.max(camera.zoom, Math.min(1.6, Math.max(1, camera.fitZoom * 1.65)));
+        focusId = null;
+      }
+      const zoom = camera.targetZoom ?? camera.zoom;
+      const reserve = width > 860 && selectedId != null ? 348 : 0;
+      camera.targetX = (width - reserve) / 2 - target.x * zoom;
+      camera.targetY = height / 2 - (target.labelTopY + target.bottomY) / 2 * zoom;
+    }
+
     function screenToWorld(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const sx = clientX - rect.left;
@@ -292,18 +327,24 @@ const OfficeRenderer = (() => {
     }
 
     function hitTest(clientX, clientY, characters, map) {
-      const { wx, wy } = screenToWorld(clientX, clientY);
+      const { wx, wy, sx, sy } = screenToWorld(clientX, clientY);
+      for (const hit of nameHits) {
+        if (sx >= hit.left && sx <= hit.right && sy >= hit.top && sy <= hit.bottom) {
+          const ch = characters.find(c => c.id === hit.id);
+          if (ch) return ch;
+        }
+      }
       const items = characters.map((ch) => {
         const pose = OfficeSprites.evaluateAnimation(ch, 0, false);
         return { ch, ...characterLayout(ch, map, pose) };
       });
-      items.sort((a, b) => b.sortY - a.sortY);
+      items.reverse().sort((a, b) => b.sortY - a.sortY);
       for (const item of items) {
+        const halfWidth = Math.max(11 / camera.zoom, item.drawW * 0.48);
         if (
-          wx >= item.x - 22 &&
-          wx <= item.x + 22 &&
-          wy >= item.labelTopY - 24 / camera.zoom &&
-          wy <= item.bottomY + 8
+          Math.abs(wx - item.x) <= halfWidth &&
+          wy >= item.labelTopY - 4 / camera.zoom &&
+          wy <= item.bottomY + 5 / camera.zoom
         ) {
           return item.ch;
         }
@@ -321,7 +362,7 @@ const OfficeRenderer = (() => {
         clampCamera(map);
         return;
       }
-      const k = 1 - Math.exp(-8 * dt);
+      const k = 1 - Math.exp(-8 * Math.max(0, dt));
       if (camera.targetZoom !== null) {
         camera.zoom += (camera.targetZoom - camera.zoom) * k;
       }
@@ -428,7 +469,7 @@ const OfficeRenderer = (() => {
       }
       if (!camera.initialized) fitCamera(map, true);
 
-      const {
+      let {
         dt = 0.016,
         motionEnabled = true,
         selectedId = null,
@@ -437,7 +478,17 @@ const OfficeRenderer = (() => {
         activeApprovalId = null,
         unreadMap = {},
       } = opts;
+      const env = typeof OfficeEnvironment !== 'undefined' ? OfficeEnvironment.frame(motionEnabled) : null;
+      motionEnabled = env?.motion ?? motionEnabled;
+      characterScale = env?.prefs?.scale ?? 1;
       if (motionEnabled) clock += Math.min(0.1, Math.max(0, dt));
+      const placements = characters.map((ch) => {
+        const pose = OfficeSprites.evaluateAnimation(ch, clock, motionEnabled);
+        return { ch, pose, ...characterLayout(ch, map, pose) };
+      });
+
+      trackCharacter(placements, selectedId);
+      nameHits = [];
       stepCamera(dt, map, motionEnabled);
       approvalHits = [];
 
@@ -449,8 +500,6 @@ const OfficeRenderer = (() => {
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Latar luar di sekeliling bingkai peta: pure black #000000 pada dark mode agar pixel art kantor menjadi fokus utama.
-      // TIDAK pernah memberi filter atau overlay gelap di atas peta kantor maupun karakter V4.
       ctx.clearRect(0, 0, width, height);
 
       // Transformasi kamera untuk peta & karakter pixel art
@@ -459,36 +508,21 @@ const OfficeRenderer = (() => {
       ctx.scale(camera.zoom, camera.zoom);
       ctx.imageSmoothingEnabled = false;
 
-      // 1. Peta Kantor Original (kualitas pixel art & warna asli utuh di mode terang maupun gelap)
-      if (mapImg) {
+      // Sample the same lit surface for the floor and all foreground cutouts.
+      let litMap = mapImg;
+      if (mapImg && env && typeof OfficeLighting !== 'undefined') {
+        litMap = OfficeLighting.draw(ctx, mapImg, map, env, clock) || mapImg;
+      } else if (mapImg) {
         ctx.drawImage(mapImg, 0, 0, map.pixelW, map.pixelH);
       } else {
         ctx.fillStyle = dark ? '#0a0a0a' : '#e9dfd1';
         ctx.fillRect(0, 0, map.pixelW, map.pixelH);
       }
-
-      // 2. Indikator cahaya layar halus pada meja yang sedang aktif digunakan agen bekerja
-      for (const deskIdx of activeDesks) {
-        const d = map.desks[deskIdx];
-        if (!d) continue;
-        const pulse = motionEnabled ? 0.55 + 0.45 * Math.sin(clock * 3.5 + deskIdx) : 0.75;
-        const gx = d.deskCenterX * map.cell;
-        const gy = (d.deskCenterY - 0.5) * map.cell;
-        const grad = ctx.createRadialGradient(gx, gy, 4, gx, gy, 44);
-        grad.addColorStop(0, `rgba(92, 184, 255, ${0.24 * pulse})`);
-        grad.addColorStop(1, 'rgba(92, 184, 255, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(gx, gy, 44, 0, Math.PI * 2);
-        ctx.fill();
+      if (mapImg && env && typeof OfficeFurniture !== 'undefined') {
+        OfficeFurniture.draw(ctx, map, characters, activeDesks, env, clock, mapImg);
       }
 
       // 3. Depth sorting gabungan: karakter V4, sandaran kursi, dan pagar tangga/balkon
-      const placements = characters.map((ch) => {
-        const pose = OfficeSprites.evaluateAnimation(ch, clock, motionEnabled);
-        return { ch, pose, ...characterLayout(ch, map, pose) };
-      });
-
       const drawList = [];
       const chairLayers = new Map();
       let needStairRails = false;
@@ -536,11 +570,11 @@ const OfficeRenderer = (() => {
 
       for (const entry of drawList) {
         if (entry.kind === 'chair_fg') {
-          drawChairForeground(mapImg, entry.desk, entry.alpha);
+          drawChairForeground(litMap, entry.desk, entry.alpha);
           continue;
         }
         if (entry.kind === 'region_fg') {
-          drawMapRegionForeground(mapImg, entry.region);
+          drawMapRegionForeground(litMap, entry.region);
           continue;
         }
 
@@ -554,24 +588,24 @@ const OfficeRenderer = (() => {
           ctx.strokeStyle = isSelected
             ? (dark ? '#f5f5f5' : '#222321')
             : (dark ? 'rgba(245, 245, 245, 0.55)' : 'rgba(38, 39, 37, 0.55)');
-          ctx.lineWidth = isSelected ? 2.2 : 1.5;
+          ctx.lineWidth = (isSelected ? 2.2 : 1.5) / Math.max(0.55, camera.zoom);
           ctx.fillStyle = isSelected
             ? (dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.22)')
             : (dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.12)');
           ctx.beginPath();
-          ctx.ellipse(cx, bottomY + 1.5, 14, 5.8, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, bottomY + 1.5, 16 * characterScale, 6 * characterScale, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
 
         // Bayangan kontak halus di bawah sepatu (memudar alami saat duduk di kursi)
-        if (shadowAlpha > 0.02) {
+        if (env?.prefs?.shadows !== false && shadowAlpha > 0.02) {
           ctx.save();
           const baseShadow = ch.status === 'offline' ? 0.18 : 0.26;
           ctx.fillStyle = `rgba(28, 32, 46, ${(baseShadow * shadowAlpha).toFixed(3)})`;
           ctx.beginPath();
-          ctx.ellipse(cx, footY + 1, 10, 3.6, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, footY + 1, 11 * characterScale, 3.6 * characterScale, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
@@ -582,7 +616,11 @@ const OfficeRenderer = (() => {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
           const baseAlpha = ch.status === 'offline' ? 0.62 : 1;
-          ctx.globalAlpha = baseAlpha * ch.spawnAlpha;
+          ctx.globalAlpha = baseAlpha * (ch.spawnAlpha ?? 1);
+          // Tint only the sprite; leave transparent margins and the underlying map intact.
+          if (env?.darkness > 0 && env.prefs?.lighting !== false && 'filter' in ctx) {
+            ctx.filter = 'brightness(' + (1 - 0.22 * env.darkness) + ') saturate(' + (1 - 0.14 * env.darkness) + ')';
+          }
 
           if (clipBottomY !== null) {
             ctx.beginPath();
@@ -613,17 +651,17 @@ const OfficeRenderer = (() => {
         }
 
         // Partikel non-sprite (sparkle keberhasilan / zZz istirahat)
-        for (const p of ch.particles) {
+        for (const p of ch.particles || []) {
           const a = Math.max(0, Math.min(1, p.life / p.maxLife));
           ctx.save();
           ctx.globalAlpha = a;
           if (p.kind === 'sparkle') {
             ctx.fillStyle = p.color;
-            ctx.fillRect(Math.round(cx + p.x), Math.round(footY + p.y), p.size, p.size);
+            ctx.fillRect(Math.round(cx + p.x), Math.round(footY + p.y * characterScale), p.size, p.size);
           } else if (p.kind === 'zzz') {
             ctx.fillStyle = '#36475d';
             ctx.font = 'bold 14px monospace';
-            ctx.fillText(p.text, Math.round(cx + p.x), Math.round(footY + p.y));
+            ctx.fillText(p.text, Math.round(cx + p.x), Math.round(footY + p.y * characterScale));
           }
           ctx.restore();
         }
@@ -635,7 +673,12 @@ const OfficeRenderer = (() => {
       ctx.imageSmoothingEnabled = true;
       drawFloorLabels(map);
 
-      const sortedLabels = [...placements].sort((a, b) => a.sortY - b.sortY);
+      // Reserve screen space for high-priority labels first; never suppress approvals.
+      const priority = ({ ch }) => ch.status === 'approval' ? 6 : ch.id === selectedId ? 5
+        : ch.id === hoveredId ? 4 : ch.id === followId ? 3 : unreadMap[ch.id]?.count ? 2
+        : ch.status === 'working' ? 1 : 0;
+      const occupied = [];
+      const sortedLabels = [...placements].sort((a, b) => priority(b) - priority(a) || b.sortY - a.sortY);
       for (const { ch, x, labelTopY } of sortedLabels) {
         const pos = worldToScreen(x, labelTopY);
         if (pos.x < -120 || pos.x > width + 120 || pos.y < -70 || pos.y > height + 60) continue;
@@ -648,49 +691,68 @@ const OfficeRenderer = (() => {
           : ch.status === 'offline' ? '#71717a'
           : '#34d399';
 
-        const nameText = ch.alias.length > 18 ? ch.alias.slice(0, 17) + '…' : ch.alias;
+        const alias = ch.alias || String(ch.id);
+        const nameText = alias.length > 18 ? alias.slice(0, 17) + '…' : alias;
         ctx.font = '620 11.5px "Inter", system-ui, "Segoe UI", sans-serif';
         const textW = ctx.measureText(nameText).width;
         const badgeW = unread > 0 ? 18 : 0;
         const pillW = Math.max(52, textW + 24 + badgeW);
         const pillH = 22;
-        const px0 = Math.round(pos.x - pillW / 2);
-        const py0 = Math.round(pos.y - pillH - 5);
+        const showName = env?.prefs?.names !== false;
+        const approval = ch.status === 'approval';
+        const working = ch.status === 'working' && ch.animState === OfficeCharacters.STATES?.WORKING;
+        const showStatus = showName && (working || ch.status === 'completed');
+        if (!showName && !approval && !isSelected) continue;
+        const px0 = Math.round(Math.max(3, Math.min(width - pillW - 3, pos.x - pillW / 2)));
+        const py0 = Math.round(pos.y - (showName ? pillH + 5 : 0));
+        const extra = approval ? 31 : showStatus ? 27 : 0;
+        const half = Math.max(pillW / 2, approval ? 70 : showStatus ? 42 : 0);
+        const box = {
+          left: Math.min(px0, pos.x - half), right: Math.max(px0 + pillW, pos.x + half),
+          top: py0 - extra - (isSelected ? 25 : 0), bottom: pos.y,
+        };
+        if (env && !approval && !isSelected && occupied.some(b =>
+          box.left < b.right + 3 && box.right > b.left - 3 && box.top < b.bottom && box.bottom > b.top
+        )) continue;
+        occupied.push(box);
 
         ctx.save();
-        ctx.globalAlpha = ch.status === 'offline' ? 0.78 : 0.96;
-        ctx.fillStyle = isSelected
-          ? (dark ? 'rgba(28, 28, 28, 0.96)' : 'rgba(31, 63, 107, 0.95)')
-          : (dark ? 'rgba(10, 10, 10, 0.90)' : 'rgba(21, 29, 43, 0.88)');
-        ctx.strokeStyle = isSelected
-          ? (dark ? '#f5f5f5' : '#9bc5ff')
-          : (dark ? '#262626' : 'rgba(255, 255, 255, 0.22)');
-        ctx.lineWidth = isSelected ? 1.4 : 1;
-        roundRect(ctx, px0, py0, pillW, pillH, 8);
-        ctx.fill();
-        ctx.stroke();
-
-        // Status dot
-        ctx.fillStyle = dotColor;
-        ctx.beginPath();
-        ctx.arc(px0 + 10, py0 + pillH / 2, 3.4, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Alias akun Muse asli
-        ctx.fillStyle = '#f5f5f5';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(nameText, px0 + 18, py0 + pillH / 2 + 0.5);
-
-        // Badge pesan belum dibaca
-        if (unread > 0) {
-          ctx.fillStyle = '#f59e0b';
-          roundRect(ctx, px0 + pillW - 18, py0 + 4, 14, 14, 6);
+        if (showName) {
+          nameHits.push({ id: ch.id, left: px0, right: px0 + pillW, top: py0, bottom: py0 + pillH });
+          ctx.globalAlpha = ch.status === 'offline' ? 0.78 : 0.96;
+          ctx.fillStyle = isSelected
+            ? (dark ? 'rgba(28, 28, 28, 0.96)' : 'rgba(31, 63, 107, 0.95)')
+            : (dark ? 'rgba(10, 10, 10, 0.90)' : 'rgba(21, 29, 43, 0.88)');
+          ctx.strokeStyle = isSelected
+            ? (dark ? '#f5f5f5' : '#9bc5ff')
+            : (dark ? '#262626' : 'rgba(255, 255, 255, 0.22)');
+          ctx.lineWidth = isSelected ? 1.4 : 1;
+          roundRect(ctx, px0, py0, pillW, pillH, 8);
           ctx.fill();
-          ctx.fillStyle = '#000000';
-          ctx.font = '750 9.5px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(unread > 9 ? '9+' : String(unread), px0 + pillW - 11, py0 + 11.5);
+          ctx.stroke();
+
+          // Status dot
+          ctx.fillStyle = dotColor;
+          ctx.beginPath();
+          ctx.arc(px0 + 10, py0 + pillH / 2, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Alias akun Muse asli
+          ctx.fillStyle = '#f5f5f5';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(nameText, px0 + 18, py0 + pillH / 2 + 0.5);
+
+          // Badge pesan belum dibaca
+          if (unread > 0) {
+            ctx.fillStyle = '#f59e0b';
+            roundRect(ctx, px0 + pillW - 18, py0 + 4, 14, 14, 6);
+            ctx.fill();
+            ctx.fillStyle = '#000000';
+            ctx.font = '750 9.5px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(unread > 9 ? '9+' : String(unread), px0 + pillW - 11, py0 + 11.5);
+          }
         }
 
         // Indikator status stabil di atas name tag & tooltip aktivitas saat karakter diklik
@@ -700,10 +762,10 @@ const OfficeRenderer = (() => {
           const badgeBox = drawApprovalBadge(ctx, pos.x, bubbleBottomY, ch.approvalCount || 1, clock, motionEnabled, isHoveredBadge);
           approvalHits.push({ ch, ...badgeBox });
           bubbleBottomY = badgeBox.y0 - 7;
-        } else if (ch.status === 'completed') {
+        } else if (showStatus && ch.status === 'completed') {
           drawStatusBubble(ctx, pos.x, bubbleBottomY, '✓ Selesai', dark ? '#111111' : '#34b87d', dark ? '#34d399' : '#ffffff', dark ? '#262626' : '#9be5c4');
           bubbleBottomY -= 25;
-        } else if (ch.status === 'working' && ch.animState === OfficeCharacters.STATES.WORKING) {
+        } else if (showStatus && working) {
           const dotsCount = motionEnabled ? (Math.floor(clock * 3) % 3) + 1 : 3;
           drawStatusBubble(ctx, pos.x, bubbleBottomY, 'Bekerja' + '.'.repeat(dotsCount), dark ? '#111111' : '#2d66a8', dark ? '#60a5fa' : '#f2f7ff', dark ? '#262626' : '#8bc2ff');
           bubbleBottomY -= 25;
@@ -825,6 +887,9 @@ const OfficeRenderer = (() => {
       setZoom,
       panBy,
       focusCharacter,
+      follow,
+      following: () => followId,
+      focus,
       hitTest,
       hitTestApproval,
       getApprovalAnchor,

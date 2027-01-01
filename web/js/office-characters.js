@@ -737,16 +737,8 @@ const OfficeCharacters = (() => {
     const isSeatedAtDesk = ch.seatTarget?.kind === 'desk' && (ch.animState === STATES.WORKING || ch.animState === STATES.SITTING_DOWN || ch.sitProgress > 0);
     const isSeatedAtActivity = ch.seatTarget?.kind === 'activity' && (ch.animState === STATES.SEATED_IDLE || ch.animState === STATES.SITTING_DOWN || ch.sitProgress > 0);
 
-    if (nextStatus === 'working') {
-      routeToDesk(ch, map);
-      return;
-    }
-
-    if (nextStatus === 'approval') {
-      if (isSeatedAtDesk) {
-        ch.dir = activeSeat.facing || 'up';
-        return;
-      }
+    // routeToDesk juga membalik transisi berdiri jika persetujuan datang saat meninggalkan meja.
+    if (nextStatus === 'working' || nextStatus === 'approval') {
       routeToDesk(ch, map);
       return;
     }
@@ -845,6 +837,8 @@ const OfficeCharacters = (() => {
       }
     }
 
+    const configuredSpeed = typeof OfficeEnvironment !== 'undefined' ? OfficeEnvironment.prefs?.speed : 1;
+    const walkRate = Number.isFinite(configuredSpeed) && configuredSpeed > 0 ? configuredSpeed : 1;
     const stairSpeedMult = map?.stairs?.speedMultiplier ?? 0.65;
 
     for (const ch of entities.values()) {
@@ -996,12 +990,12 @@ const OfficeCharacters = (() => {
 
       // 6. Berjalan kontinu sepanjang waypoint (termasuk naik/turun tangga dua lantai)
       if (ch.waypointIndex < ch.waypoints.length) {
-        const baseSpeed = ch.status === 'working'
+        const baseSpeed = ch.status === 'working' || ch.status === 'approval'
           ? WALK_SPEED_WORKING
           : ch.status === 'offline'
             ? WALK_SPEED_OFFLINE
             : WALK_SPEED_READY;
-        const speed = baseSpeed * stairTrafficFactor(ch);
+        const speed = baseSpeed * walkRate * stairTrafficFactor(ch);
         const step = advanceAlongPath(
           { x: ch.wx, y: ch.wy },
           ch.waypoints,
@@ -1060,7 +1054,7 @@ const OfficeCharacters = (() => {
           setAnimState(ch, STATES.WALK);
           setWalkClip(ch);
           // Skala ritme animasi kaki sedikit lebih tenang saat melangkah di anak tangga.
-          ch.clipPlayer?.tick(ch.onStairs ? deltaMs * 0.85 : deltaMs);
+          ch.clipPlayer?.tick(deltaMs * walkRate * (ch.onStairs ? 0.85 : 1));
         }
         continue;
       }

@@ -2,7 +2,7 @@
 
 const VirtualOffice = (() => {
   const ANIM_KEY = 'mw_office_anim';
-  const AUTO_KEY = 'mw_office_autonomous';
+  let clockTimer, lastControls = '', lastAudio = -Infinity;
   let stageEl;
   let canvasEl;
   let renderer;
@@ -16,7 +16,7 @@ const VirtualOffice = (() => {
   const submittingApprovals = new Set(); // `${accountId}:${requestId}`
   let lastDetailActivityText = '';
   let officeAnimEnabled = localStorage.getItem(ANIM_KEY) !== 'off';
-  let autonomousEnabled = localStorage.getItem(AUTO_KEY) !== 'off';
+  let autonomousEnabled = OfficeEnvironment.prefs.autonomous;
 
   let dragging = false;
   let moved = false;
@@ -51,6 +51,7 @@ const VirtualOffice = (() => {
 
     if (selectedId && !state.accounts.some((a) => a.id === selectedId)) {
       selectedId = null;
+      renderer.follow(null);
     }
 
     renderHud();
@@ -167,6 +168,7 @@ const VirtualOffice = (() => {
     const chosen = (requestId && reqs.find((r) => r.id === requestId)) || reqs[0];
     approvalPopover = { accountId, requestId: chosen.id };
     selectedId = null;
+    renderer.follow(null);
     $('office-detail').hidden = true;
     const ch = OfficeCharacters.get(accountId);
     if (ch && focus && renderer && map) {
@@ -295,7 +297,7 @@ const VirtualOffice = (() => {
       : h('div', { className: 'approval-pop-note', textContent: 'Tombol persetujuan langsung dari Muse tidak tersedia untuk permintaan ini. Buka Chat untuk meninjau dan merespons secara langsung.' });
 
     pop.replaceChildren(
-      accountTabs,
+      ...(accountTabs ? [accountTabs] : []),
       h('div', { className: 'approval-pop-head' },
         face(acc, f),
         h('div', { className: 'approval-pop-who' },
@@ -312,7 +314,7 @@ const VirtualOffice = (() => {
           onclick: () => closeApprovalPopover(),
         }, icon('close')),
       ),
-      pager,
+      ...(pager ? [pager] : []),
       h('div', { className: 'approval-pop-body' },
         h('strong', { textContent: req.title }),
         req.detail ? h('p', { textContent: req.detail }) : null,
@@ -372,9 +374,19 @@ const VirtualOffice = (() => {
     updateControlButtons();
   }
 
+  let expanded = false;
   function updateControlButtons() {
     if (!renderer) return;
-    $('office-zoom-label').textContent = `${Math.round((renderer.getZoom() / renderer.getFitZoom()) * 100)}%`;
+    const zoom = Math.round(renderer.getZoom() / renderer.getFitZoom() * 100);
+    const tracking = Boolean(renderer.following());
+    const signature = [zoom, tracking, !!selectedId, autonomousEnabled, officeAnimEnabled, motionAllowed(), (expanded || document.fullscreenElement === stageEl)].join(':');
+    if (lastControls === signature) return;
+    lastControls = signature;
+    const follow = $('office-follow');
+    follow.disabled = $('office-focus').disabled = !selectedId;
+    follow.ariaPressed = String(tracking);
+    follow.ariaLabel = follow.title = tracking ? 'Berhenti mengikuti agen' : 'Ikuti agen terpilih';
+    $('office-zoom-label').textContent = `${zoom}%`;
     const animBtn = $('office-toggle-anim');
     const on = motionAllowed();
     animBtn.ariaPressed = String(!officeAnimEnabled);
@@ -394,7 +406,7 @@ const VirtualOffice = (() => {
     }
 
     const fsBtn = $('office-fullscreen');
-    const inFs = document.fullscreenElement === stageEl;
+    const inFs = (expanded || document.fullscreenElement === stageEl);
     fsBtn.ariaPressed = String(inFs);
     fsBtn.title = inFs ? 'Keluar layar penuh' : 'Layar penuh';
     fsBtn.ariaLabel = fsBtn.title;
@@ -417,6 +429,7 @@ const VirtualOffice = (() => {
   function selectAgent(id, focus = true, zoomIn = false) {
     if (id) closeApprovalPopover();
     selectedId = id;
+    renderer.follow(id && OfficeEnvironment.prefs.follow ? id : null);
     const ch = id ? OfficeCharacters.get(id) : null;
     if (ch && focus && renderer && map) {
       renderer.focusCharacter(ch, map, !motionAllowed(), zoomIn);
@@ -683,7 +696,13 @@ const VirtualOffice = (() => {
       waitingLogin,
       autonomousEnabled,
     );
-    renderer.render(map, OfficeCharacters.list(), {
+    const characters = OfficeCharacters.list();
+    const now = performance.now();
+    if (OfficeEnvironment.prefs.audio && now - lastAudio >= 250) {
+      lastAudio = now;
+      OfficeAudio.update(characters, OfficeEnvironment.frame(motionAllowed()));
+    }
+    renderer.render(map, characters, {
       dt,
       motionEnabled: motionAllowed(),
       selectedId,
@@ -713,12 +732,32 @@ const VirtualOffice = (() => {
   function tick(ts) {
     rafId = 0;
     if (!isOfficeVisible()) return;
+    const quality = OfficeEnvironment.prefs.quality;
+    const frameBudget = 1000 / (quality === 'low' ? 24 : 60);
+    if (lastTs && ts - lastTs < frameBudget - .85) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
     const dt = lastTs ? Math.min(0.1, Math.max(0, (ts - lastTs) / 1000)) : 0.016;
     lastTs = ts;
     renderOnce(dt);
     if (motionAllowed()) {
       rafId = requestAnimationFrame(tick);
     }
+  }
+
+  // Independent of requestAnimationFrame: static/reduced-motion views still track the device.
+  function syncClock() {
+    clearTimeout(clockTimer);
+    if (document.hidden) return;
+    const now = new Date();
+    OfficeEnvironment.sync(now);
+    OfficeControls.refresh();
+    if (!motionAllowed()) renderOnce(0);
+    if (isOfficeVisible() && OfficeEnvironment.prefs.audio && !motionAllowed()) {
+      OfficeAudio.update(OfficeCharacters.list(), OfficeEnvironment.frame(false));
+    }
+    clockTimer = setTimeout(syncClock, 15000 - now.getTime() % 15000);
   }
 
   function startLoop() {
@@ -731,12 +770,13 @@ const VirtualOffice = (() => {
         rafId = requestAnimationFrame(tick);
       }
     } else {
-      stopLoop();
+      stopLoop(false);
       renderOnce(0);
     }
   }
 
-  function stopLoop() {
+  function stopLoop(silence = true) {
+    if (silence) OfficeAudio.suspend();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
@@ -748,6 +788,7 @@ const VirtualOffice = (() => {
   function bindEvents() {
     canvasEl.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      mouseClicks = 0;
       dragging = true;
       moved = false;
       dragStartX = lastPtrX = e.clientX;
@@ -766,6 +807,7 @@ const VirtualOffice = (() => {
           canvasEl.classList.add('dragging');
         }
         if (moved && map) {
+          if (renderer.following()) renderer.follow(null);
           renderer.panBy(dx, dy, map);
           if (!motionAllowed()) renderOnce(0);
         }
@@ -783,10 +825,15 @@ const VirtualOffice = (() => {
       }
     });
 
+    let lastTap = null;
+    let mouseClicks = 0;
+    canvasEl.addEventListener('mousedown', e => { mouseClicks = e.detail; });
     const endDrag = (e) => {
       if (!dragging) return;
       dragging = false;
       canvasEl.classList.remove('dragging');
+      const previous = lastTap;
+      lastTap = null;
       if (!moved) {
         const hitBadge = renderer.hitTestApproval(e.clientX, e.clientY);
         if (hitBadge) {
@@ -795,7 +842,14 @@ const VirtualOffice = (() => {
         }
         const hit = renderer.hitTest(e.clientX, e.clientY, OfficeCharacters.list(), map);
         if (hit) {
-          selectAgent(hit.id, true);
+          const twice = mouseClicks === 2 || previous?.id === hit.id && e.timeStamp - previous.time < 450 &&
+            Math.hypot(e.clientX - previous.x, e.clientY - previous.y) < 12;
+          if (!twice) lastTap = { id:hit.id, time:e.timeStamp, x:e.clientX, y:e.clientY };
+          selectAgent(hit.id, twice, twice);
+          if (twice) {
+            renderer.follow(hit.id);
+            renderOnce(0);
+          }
         } else {
           closeApprovalPopover();
           selectAgent(null, false);
@@ -803,6 +857,31 @@ const VirtualOffice = (() => {
       }
     };
     canvasEl.addEventListener('pointerup', endDrag);
+    // Native click counts respect the system double-click interval, also on assistive input.
+    const nativeDoubleClick = e => {
+      if (moved || !map || !selectedId || renderer.following() === selectedId) return;
+      if (renderer.hitTestApproval(e.clientX, e.clientY)) return;
+      const hit = renderer.hitTest(e.clientX, e.clientY, OfficeCharacters.list(), map);
+      if (hit?.id !== selectedId) return;
+      lastTap = null;
+      selectAgent(selectedId, true, true);
+      renderer.follow(selectedId);
+      renderOnce(0);
+    };
+    canvasEl.addEventListener('click', e => { if (e.detail === 2) nativeDoubleClick(e); });
+    canvasEl.addEventListener('dblclick', nativeDoubleClick);
+    $('office-focus').onclick = () => {
+      if (selectedId) selectAgent(selectedId, true, true);
+    };
+    $('office-follow').onclick = () => {
+      if (!selectedId) return;
+      if (renderer.following()) renderer.follow(null);
+      else {
+        selectAgent(selectedId, true, true);
+        renderer.follow(selectedId);
+      }
+      renderOnce(0);
+    };
     canvasEl.addEventListener('pointercancel', () => {
       dragging = false;
       canvasEl.classList.remove('dragging');
@@ -832,13 +911,13 @@ const VirtualOffice = (() => {
     };
     $('office-reset-cam').onclick = () => {
       if (!map) return;
+      renderer.follow(null);
       renderer.fitCamera(map, !motionAllowed());
       updateControlButtons();
       if (!motionAllowed()) renderOnce(0);
     };
     $('office-toggle-auto').onclick = () => {
-      autonomousEnabled = !autonomousEnabled;
-      localStorage.setItem(AUTO_KEY, autonomousEnabled ? 'on' : 'off');
+      OfficeEnvironment.set({ autonomous: !autonomousEnabled });
       updateControlButtons();
       renderOnce(0);
       toast(autonomousEnabled ? 'Aktivitas mandiri agen dinyalakan.' : 'Aktivitas mandiri agen dimatikan.');
@@ -850,25 +929,35 @@ const VirtualOffice = (() => {
       startLoop();
       toast(officeAnimEnabled ? 'Animasi kantor dinyalakan.' : 'Animasi kantor dimatikan.');
     };
-    $('office-fullscreen').onclick = async () => {
-      try {
-        if (document.fullscreenElement === stageEl) {
-          await document.exitFullscreen();
-        } else {
-          await stageEl.requestFullscreen();
-        }
-      } catch {
-        toast('Mode layar penuh tidak didukung di browser ini.');
-      }
-    };
-    document.addEventListener('fullscreenchange', () => {
+    function resizeStage() {
       updateControlButtons();
       if (renderer && map) {
         renderer.resize();
         renderer.fitCamera(map, true);
         renderOnce(0);
       }
-    });
+    }
+    function exitExpanded() {
+      stageEl.hidePopover();
+      stageEl.removeAttribute('popover');
+      expanded = false;
+      resizeStage();
+    }
+    $('office-fullscreen').onclick = async () => {
+      if (expanded) return exitExpanded();
+      if (document.fullscreenElement === stageEl) return document.exitFullscreen();
+      try {
+        await stageEl.requestFullscreen();
+      } catch {
+        // WebViews and embedded browsers may deny native fullscreen. Use the viewport instead.
+        if (!stageEl.showPopover) return toast('Layar penuh tidak tersedia di browser ini.');
+        stageEl.popover = 'manual';
+        stageEl.showPopover();
+        expanded = true;
+        resizeStage();
+      }
+    };
+    document.addEventListener('fullscreenchange', resizeStage);
 
     $('office-stat-approval-wrap').onclick = () => {
       const pending = getPendingApprovalAccounts();
@@ -889,6 +978,7 @@ const VirtualOffice = (() => {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && document.body.dataset.tab === 'beranda' && !$('dialog').open) {
         if (approvalPopover) closeApprovalPopover();
+        else if (expanded) exitExpanded();
         else if (selectedId) selectAgent(null, false);
       }
     });
@@ -900,13 +990,20 @@ const VirtualOffice = (() => {
         renderOnce(0);
       }).observe(stageEl);
     }
-    document.addEventListener('visibilitychange', () => {
+    const resume = () => {
+      syncClock();
       if (isOfficeVisible()) startLoop();
       else stopLoop();
-    });
+    };
+    document.addEventListener('visibilitychange', resume);
+    document.addEventListener('resume', resume);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('focus', syncClock);
+    window.addEventListener('pagehide', () => { clearTimeout(clockTimer); stopLoop(); });
   }
 
   function init() {
+    if (renderer) return;
     stageEl = $('office-stage');
     canvasEl = $('office-canvas');
     if (!stageEl || !canvasEl) return;
@@ -914,7 +1011,19 @@ const VirtualOffice = (() => {
     ensureMap();
     OfficeSprites.onAssetLoad(() => renderOnce(0));
     OfficeSprites.initAssets();
+    OfficeControls.init();
+    OfficeEnvironment.subscribe((prefs, old) => {
+      autonomousEnabled = prefs.autonomous;
+      if (prefs.follow !== old.follow) renderer.follow(prefs.follow ? selectedId : null);
+      OfficeAudio.configure(prefs);
+      if (!isOfficeVisible()) OfficeAudio.suspend();
+      lastAudio = -Infinity;
+      OfficeControls.refresh();
+      updateControlButtons();
+      renderOnce(0);
+    });
     bindEvents();
+    syncClock();
     syncData();
     startLoop();
   }
@@ -930,7 +1039,7 @@ const VirtualOffice = (() => {
   }
 
   function onPrefsChange() {
-    autonomousEnabled = localStorage.getItem(AUTO_KEY) !== 'off';
+    autonomousEnabled = OfficeEnvironment.prefs.autonomous;
     updateControlButtons();
     startLoop();
   }

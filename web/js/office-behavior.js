@@ -65,6 +65,21 @@ const OfficeBehavior = (() => {
     return PERSONALITIES[hashId(agentId) % PERSONALITIES.length];
   }
 
+  // Baca jam lokal saat memilih rencana baru, bukan waktu pratinjau cahaya.
+  const morning = { make_coffee: 3, bar_coffee: 2.5, stroll: 2, greenhouse_relax: 1.6 };
+  const midday = { socialize: 2, meeting_sit: 2, lounge_relax: 1.6, read_book: 1.5, bar_coffee: 1.4 };
+  const afternoon = { balcony_relax: 3, greenhouse_relax: 2, stroll: 2, make_coffee: 1.5, play_foosball: 1.5 };
+  const evening = { play_arcade: 2.5, play_console: 2.5, play_foosball: 2, socialize: 1.5, lounge_relax: 2 };
+  const night = { read_book: 3, lounge_relax: 2.5, beanbag_relax: 2.5, make_coffee: 0.4, bar_coffee: 0.4, socialize: 0.5 };
+
+  function routineWeights(hour) {
+    if (hour < 5 || hour >= 22) return night;
+    if (hour < 11) return morning;
+    if (hour < 15) return midday;
+    if (hour < 18) return afternoon;
+    return evening;
+  }
+
   function isReserved(objectId, excludeAgentId = null) {
     const owner = objectOwner.get(objectId);
     return Boolean(owner && owner !== excludeAgentId);
@@ -140,7 +155,14 @@ const OfficeBehavior = (() => {
    * ketersediaan objek tak ter-reservasi, dan peluang sosialisasi dengan agen siap lainnya.
    */
   function pickNextPlan(ch, map, allCharacters, nowSec, rng = Math.random) {
+    if (ch.status !== 'ready') return null;
     const personality = getPersonality(ch.id);
+    const routine = routineWeights(new Date().getHours());
+    // Variasi stabil per aktivitas, juga bagi dua agen dengan profil yang sama.
+    function weightFor(type) {
+      const preference = 0.8 + (hashId(ch.id + ':' + type) % 41) / 100;
+      return (personality.weights[type] ?? 1) * (routine[type] ?? 1) * preference;
+    }
     const readyPeers = allCharacters.filter((other) => other.id !== ch.id && other.status === 'ready');
     const activities = map.activities || [];
 
@@ -160,6 +182,7 @@ const OfficeBehavior = (() => {
             activityType: chosen.activityType,
             object: chosen,
             durationSec: randomRange(chosen.durationRange[0], chosen.durationRange[1], rng),
+            cooldownSec: chosen.cooldownSec || 28,
             partnerId: getOwner(chosen.pairId),
           };
         }
@@ -177,7 +200,7 @@ const OfficeBehavior = (() => {
         // Untuk memulai percakapan baru, pastikan pasangannya juga masih kosong.
         if (act.pairId && isReserved(act.pairId, ch.id)) continue;
       }
-      const weight = personality.weights[act.activityType] ?? 1.0;
+      const weight = weightFor(act.activityType);
       candidates.push({ kind: 'object', object: act, weight });
     }
 
@@ -185,18 +208,12 @@ const OfficeBehavior = (() => {
     if (!isOnCooldown(ch.id, 'stroll', nowSec) && map.wanderSpots?.length) {
       candidates.push({
         kind: 'stroll',
-        weight: personality.weights.stroll ?? 1.0,
+        weight: weightFor('stroll'),
       });
     }
 
-    // Fallback jika semua aktivitas sedang cooldown: tunggu jeda tenang atau jalan santai.
-    if (!candidates.length) {
-      if (map.wanderSpots?.length) {
-        candidates.push({ kind: 'stroll', weight: 1.0 });
-      } else {
-        return null;
-      }
-    }
+    // Biarkan FSM menunggu alih-alih melewati cooldown jalan santai.
+    if (!candidates.length) return null;
 
     const totalWeight = candidates.reduce((sum, c) => sum + c.weight, 0);
     let roll = rng() * totalWeight;
@@ -240,6 +257,11 @@ const OfficeBehavior = (() => {
   function describeActivity(ch, map, allCharacters = []) {
     const floorLbl = typeof OfficeMap !== 'undefined' ? OfficeMap.floorName(ch.floorId || 'floor-1') : 'Lantai 1';
 
+    if (ch.status === 'approval') {
+      const atDesk = ch.seatTarget?.kind === 'desk' && ch.sitProgress > 0;
+      const zone = atDesk ? (map?.desks?.[ch.deskIndex]?.label || 'Meja Kerja') : floorLbl;
+      return { text: 'Menunggu persetujuan', zone: ch.onStairs ? 'Tangga' : zone, mode: 'muse' };
+    }
     if (ch.onStairs) {
       const goingUp = ch.stairDir === 'up';
       if (ch.status === 'working') {
@@ -265,9 +287,6 @@ const OfficeBehavior = (() => {
       if (ch.animState === 'walk') return { text: `Menuju ${deskName}`, zone: deskName, mode: 'muse' };
       if (ch.animState === 'sitting_down') return { text: `Duduk di ${deskName}`, zone: deskName, mode: 'muse' };
       return { text: taskText, zone: deskName, mode: 'muse' };
-    }
-    if (ch.status === 'approval') {
-      return { text: 'Menunggu persetujuan', zone: ch.sitProgress > 0 ? (map?.desks?.[ch.deskIndex]?.label || 'Meja Kerja') : floorLbl, mode: 'muse' };
     }
     if (ch.status === 'completed') {
       return { text: 'Baru selesai bertugas', zone: floorLbl, mode: 'muse' };

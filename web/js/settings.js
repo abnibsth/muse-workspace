@@ -91,8 +91,7 @@ const autoBox = $('office-autonomous');
 if (autoBox) {
   autoBox.checked = localStorage.getItem('mw_office_autonomous') !== 'off';
   autoBox.onchange = () => {
-    localStorage.setItem('mw_office_autonomous', autoBox.checked ? 'on' : 'off');
-    window.onOfficePrefsChange?.();
+    OfficeEnvironment.set({ autonomous: autoBox.checked });
   };
 }
 
