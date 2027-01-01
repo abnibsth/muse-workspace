@@ -152,6 +152,7 @@ const OfficeRenderer = (() => {
         return {
           x,
           floorY,
+          hipY: floorY - 30 * scale,
           drawTopY,
           labelTopY,
           bottomY: floorY,
@@ -159,13 +160,48 @@ const OfficeRenderer = (() => {
           clipBottomY: null,
           chairAlpha: 0,
           shadowAlpha: 1,
+          isCushionShadow: false,
           seat: null,
           drawW,
           drawH,
+          scale,
         };
       }
 
       const e = smoothstep(sit);
+      // Kursi furniture V7 (bean bag TV, sofa, armchair, kursi rotan, bar stool):
+      // Pakai titik panggul (hipAnchor) tepat di atas bantalan; frame 0 sit dimulai di (entryX, entryY - 30*scale)
+      // agar kaki cocok 1:1 dengan langkah akhir V4 tanpa lonjakan vertikal.
+      if (seat.kind === 'activity' && Number.isFinite(seat.hipX) && Number.isFinite(seat.hipY) && !seat.chairForeground) {
+        const standingExit = ch.animState === OfficeCharacters.STATES?.STANDING_UP;
+        const entryX = standingExit ? (seat.exitX ?? seat.approachX) : seat.approachX;
+        const entryY = standingExit ? (seat.exitY ?? seat.approachY) : seat.approachY;
+        const startHipY = entryY - 30 * scale;
+        const hipX = entryX + (seat.hipX - entryX) * e;
+        const hipY = startHipY + (seat.hipY - startHipY) * e;
+        const v7TopY = hipY - 108 * scale;
+        const cushionShadowY = hipY + 15 * (1 - e) + 2;
+        const chairSort = seat.chairFloor || (seat.hipY + 18);
+        const sortY = entryY + (chairSort - entryY) * e;
+        return {
+          x: hipX,
+          floorY: cushionShadowY,
+          hipY,
+          drawTopY: v7TopY,
+          labelTopY: v7TopY + 10 * scale,
+          bottomY: hipY + 24 * scale,
+          sortY,
+          clipBottomY: null,
+          chairAlpha: 0,
+          shadowAlpha: 1,
+          isCushionShadow: true,
+          seat,
+          drawW,
+          drawH,
+          scale,
+        };
+      }
+
       const approachFloorY = seat.approachY;
       // Tetap berada di balik sandaran kursi selama duduk maupun transisi masuk/keluar kursi (e > 0.25).
       const sortY = seat.chairForeground
@@ -191,6 +227,7 @@ const OfficeRenderer = (() => {
       return {
         x,
         floorY,
+        hipY: floorY - 30 * scale,
         drawTopY,
         labelTopY,
         bottomY: Math.max(floorY, seat.chairFloor),
@@ -198,9 +235,11 @@ const OfficeRenderer = (() => {
         clipBottomY,
         chairAlpha,
         shadowAlpha: 1 - e,
+        isCushionShadow: false,
         seat,
         drawW,
         drawH,
+        scale,
       };
     }
 
@@ -542,7 +581,7 @@ const OfficeRenderer = (() => {
         if (p.ch.floorId === 'floor-2' && p.floorY >= balconyCheckY) {
           needBalconyRails = true;
         }
-        if (p.seat && p.chairAlpha > 0) {
+        if (p.seat && p.chairAlpha > 0 && !p.pose?.isV6) {
           const prev = chairLayers.get(p.seat.id);
           if (!prev || p.chairAlpha > prev.alpha) {
             chairLayers.set(p.seat.id, {
@@ -553,6 +592,16 @@ const OfficeRenderer = (() => {
               alpha: p.chairAlpha,
             });
           }
+        }
+      }
+      const petEnt = typeof OfficePet !== 'undefined' ? OfficePet.getEntity?.() : null;
+      if (petEnt) {
+        drawList.push({ kind: 'pet', sortY: petEnt.wy, order: 0, item: petEnt });
+        if (petEnt.onStairs || (petEnt.wy >= stairTopY && petEnt.wy <= stairBotY && petEnt.wx >= stairMinX && petEnt.wx <= stairMaxX)) {
+          needStairRails = true;
+        }
+        if (petEnt.floorId === 'floor-2' && petEnt.wy >= balconyCheckY) {
+          needBalconyRails = true;
         }
       }
       for (const layer of chairLayers.values()) {
@@ -569,6 +618,10 @@ const OfficeRenderer = (() => {
       drawList.sort((a, b) => (a.sortY - b.sortY) || (a.order - b.order));
 
       for (const entry of drawList) {
+        if (entry.kind === 'pet') {
+          OfficePet.draw(ctx, env);
+          continue;
+        }
         if (entry.kind === 'chair_fg') {
           drawChairForeground(litMap, entry.desk, entry.alpha);
           continue;
@@ -599,30 +652,54 @@ const OfficeRenderer = (() => {
           ctx.restore();
         }
 
-        // Bayangan kontak halus di bawah sepatu (memudar alami saat duduk di kursi)
+        // Bayangan kontak halus di bawah sepatu atau di atas bantalan kursi (matching player.js)
         if (env?.prefs?.shadows !== false && shadowAlpha > 0.02) {
           ctx.save();
-          const baseShadow = ch.status === 'offline' ? 0.18 : 0.26;
-          ctx.fillStyle = `rgba(28, 32, 46, ${(baseShadow * shadowAlpha).toFixed(3)})`;
+          const isCushion = Boolean(entry.item.isCushionShadow);
+          const baseShadow = ch.status === 'offline' ? 0.18 : (isCushion ? 0.28 : 0.26);
+          ctx.fillStyle = isCushion
+            ? `rgba(31, 15, 46, ${(baseShadow * shadowAlpha).toFixed(3)})`
+            : `rgba(28, 32, 46, ${(baseShadow * shadowAlpha).toFixed(3)})`;
           ctx.beginPath();
-          ctx.ellipse(cx, footY + 1, 11 * characterScale, 3.6 * characterScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, footY + (isCushion ? 0 : 1), (isCushion ? 12.5 : 11) * characterScale, (isCushion ? 3.8 : 3.6) * characterScale, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        // Gambar frame spritesheet V4 tajam (nearest-neighbor, tanpa bounce/rotasi/stretch, flipX hanya untuk kiri)
+        // Gambar frame V7 via OfficeV7.draw, atau V4/V6 tajam (nearest-neighbor, tanpa bounce/rotasi/stretch)
         const spriteImg = anim.image || OfficeSprites.getSpritesheetImage(ch.spriteId);
-        if (spriteImg) {
+        if (anim.isV7 && anim.v7Pages && typeof OfficeV7 !== 'undefined' && typeof OfficeSprites.getV7Manifest === 'function') {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          const baseAlpha = ch.status === 'offline' ? 0.62 : 1;
+          ctx.globalAlpha = baseAlpha * (ch.spawnAlpha ?? 1);
+          if (env?.darkness > 0 && env.prefs?.lighting !== false && 'filter' in ctx) {
+            ctx.filter = 'brightness(' + (1 - 0.11 * env.darkness) + ') saturate(' + (1 - 0.08 * env.darkness) + ')';
+          }
+          const anchorY = anim.isHipAnchored ? (entry.item.hipY ?? footY) : footY;
+          OfficeV7.draw(
+            ctx,
+            OfficeSprites.getV7Manifest(),
+            anim.v7Pages,
+            anim.v7Clip,
+            anim.v7ElapsedMs,
+            Math.round(cx),
+            Math.round(anchorY),
+            entry.item.scale || drawDims(characterScale).scale,
+            Boolean(anim.flipX),
+          );
+          ctx.restore();
+        } else if (spriteImg) {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
           const baseAlpha = ch.status === 'offline' ? 0.62 : 1;
           ctx.globalAlpha = baseAlpha * (ch.spawnAlpha ?? 1);
           // Tint only the sprite; leave transparent margins and the underlying map intact.
           if (env?.darkness > 0 && env.prefs?.lighting !== false && 'filter' in ctx) {
-            ctx.filter = 'brightness(' + (1 - 0.22 * env.darkness) + ') saturate(' + (1 - 0.14 * env.darkness) + ')';
+            ctx.filter = 'brightness(' + (1 - 0.11 * env.darkness) + ') saturate(' + (1 - 0.08 * env.darkness) + ')';
           }
 
-          if (clipBottomY !== null) {
+          if (clipBottomY !== null && !anim.isV6 && !anim.isV7) {
             ctx.beginPath();
             ctx.rect(
               Math.round(cx - drawW),
@@ -667,6 +744,10 @@ const OfficeRenderer = (() => {
         }
       }
 
+      if (opts.debugSeating && map) {
+        drawDebugSeating(ctx, map, opts.debugSelectedId || null);
+      }
+
       ctx.restore(); // keluar dari world transform
 
       // 4. Screen-space crisp floor labels, name tags & status indicators (selalu tajam pada zoom berapa pun)
@@ -698,7 +779,7 @@ const OfficeRenderer = (() => {
         const badgeW = unread > 0 ? 18 : 0;
         const pillW = Math.max(52, textW + 24 + badgeW);
         const pillH = 22;
-        const showName = env?.prefs?.names !== false;
+        const showName = env?.prefs?.names !== false && (!opts.zenMode || isSelected || ch.status === 'approval');
         const approval = ch.status === 'approval';
         const working = ch.status === 'working' && ch.animState === OfficeCharacters.STATES?.WORKING;
         const showStatus = showName && (working || ch.status === 'completed');
@@ -881,6 +962,128 @@ const OfficeRenderer = (() => {
       c.fillText(text, cx, y + h / 2 + 0.5);
     }
 
+    function drawDebugSeating(c, map, selectedSeatId) {
+      c.save();
+      const cell = map.cell || 20;
+      // 1. Batas tabrakan (collision grid)
+      c.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      for (let r = 0; r < map.rows; r++) {
+        for (let col = 0; col < map.cols; col++) {
+          if (map.blocked[r][col]) c.fillRect(col * cell, r * cell, cell, cell);
+        }
+      }
+      // 2. Setiap titik interaksi furniture (approach, hip, exit, arah, target, status terisi)
+      const dirVec = { back: [0, -18], up: [0, -18], front: [0, 18], down: [0, 18], left: [-18, 0], right: [18, 0] };
+      for (const act of map.activities || []) {
+        const key = act.furnitureId || act.id;
+        const occupied = typeof OfficeBehavior !== 'undefined' && Boolean(OfficeBehavior.getOwner?.(act.id));
+        const isSel = key === selectedSeatId || act.id === selectedSeatId;
+
+        // Approach point (cyan)
+        c.fillStyle = '#06b6d4';
+        c.beginPath();
+        c.arc(act.approachX, act.approachY, isSel ? 6 : 4, 0, Math.PI * 2);
+        c.fill();
+
+        // Exit point (green square if separated)
+        if (act.exitX != null && (act.exitX !== act.approachX || act.exitY !== act.approachY)) {
+          c.fillStyle = '#22c55e';
+          c.fillRect(act.exitX - 4, act.exitY - 4, 8, 8);
+        }
+
+        const anchorX = act.canSit && Number.isFinite(act.hipX) ? act.hipX : act.approachX;
+        const anchorY = act.canSit && Number.isFinite(act.hipY) ? act.hipY : act.approachY;
+
+        if (act.canSit && Number.isFinite(act.hipX) && Number.isFinite(act.hipY)) {
+          // Dashed line approach -> hip
+          c.strokeStyle = 'rgba(6, 182, 212, 0.75)';
+          c.lineWidth = 1.4;
+          c.setLineDash([4, 3]);
+          c.beginPath();
+          c.moveTo(act.approachX, act.approachY);
+          c.lineTo(act.hipX, act.hipY);
+          c.stroke();
+          c.setLineDash([]);
+
+          // Hip/Seat anchor crosshair (amber / emerald when occupied)
+          c.strokeStyle = occupied ? '#10b981' : (isSel ? '#ffffff' : '#f59e0b');
+          c.fillStyle = occupied ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)';
+          c.lineWidth = isSel ? 2.4 : 1.6;
+          c.beginPath();
+          c.arc(act.hipX, act.hipY, isSel ? 9 : 6.5, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.beginPath();
+          c.moveTo(act.hipX - 10, act.hipY);
+          c.lineTo(act.hipX + 10, act.hipY);
+          c.moveTo(act.hipX, act.hipY - 10);
+          c.lineTo(act.hipX, act.hipY + 10);
+          c.stroke();
+        }
+
+        // Interaction target dashed line (violet)
+        if (act.interactionTarget) {
+          c.strokeStyle = 'rgba(168, 85, 247, 0.65)';
+          c.lineWidth = 1.2;
+          c.setLineDash([3, 3]);
+          c.beginPath();
+          c.moveTo(anchorX, anchorY);
+          c.lineTo(act.interactionTarget.x, act.interactionTarget.y);
+          c.stroke();
+          c.setLineDash([]);
+        }
+
+        // Facing arrow
+        const [vx, vy] = dirVec[act.seatFacing || act.facing] || [0, -16];
+        c.strokeStyle = '#fef08a';
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(anchorX, anchorY);
+        c.lineTo(anchorX + vx, anchorY + vy);
+        c.stroke();
+
+        // Compact ID label
+        c.font = '700 9.5px monospace';
+        c.fillStyle = 'rgba(10, 12, 18, 0.84)';
+        const label = occupied ? `${key} ●` : key;
+        const tw = c.measureText(label).width + 6;
+        c.fillRect(anchorX - tw / 2, anchorY - 22, tw, 12);
+        c.fillStyle = occupied ? '#6ee7b7' : (isSel ? '#ffffff' : '#fde68a');
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(label, anchorX, anchorY - 16);
+      }
+      c.restore();
+    }
+
+    function hitTestDebugHandle(clientX, clientY, map) {
+      if (!map?.activities) return null;
+      const { wx, wy } = screenToWorld(clientX, clientY);
+      const tol = Math.max(10, 14 / camera.zoom);
+      for (const act of map.activities) {
+        if (act.canSit && Number.isFinite(act.hipX) && Math.hypot(wx - act.hipX, wy - act.hipY) <= tol) {
+          return { act, kind: 'hip' };
+        }
+        if (Math.hypot(wx - act.approachX, wy - act.approachY) <= tol) {
+          return { act, kind: 'approach' };
+        }
+      }
+      return null;
+    }
+
+    function getCamera() {
+      return { x: camera.x, y: camera.y, zoom: camera.zoom };
+    }
+
+    function setCamera(snap, map) {
+      if (!snap || !Number.isFinite(snap.zoom)) return;
+      camera.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, snap.zoom));
+      camera.x = Number.isFinite(snap.x) ? snap.x : camera.x;
+      camera.y = Number.isFinite(snap.y) ? snap.y : camera.y;
+      camera.targetX = camera.targetY = camera.targetZoom = null;
+      clampCamera(map);
+    }
+
     return {
       resize,
       fitCamera,
@@ -892,7 +1095,11 @@ const OfficeRenderer = (() => {
       focus,
       hitTest,
       hitTestApproval,
+      hitTestDebugHandle,
       getApprovalAnchor,
+      screenToWorld,
+      getCamera,
+      setCamera,
       render,
       getZoom: () => camera.zoom,
       getFitZoom: () => camera.fitZoom || 1,

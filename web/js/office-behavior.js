@@ -9,39 +9,39 @@ const OfficeBehavior = (() => {
       id: 'coffee_lover',
       label: 'Penikmat Kopi',
       weights: {
-        make_coffee: 2.1, bar_coffee: 2.2, socialize: 1.5, stroll: 1.1,
-        lounge_relax: 1.1, read_book: 1.0, meeting_sit: 0.9,
-        greenhouse_relax: 1.4, balcony_relax: 1.3,
-        play_arcade: 0.7, play_foosball: 0.8, play_console: 0.9, beanbag_relax: 0.8,
+        make_coffee: 2.2, bar_coffee: 2.3, socialize: 1.5, stroll: 1.0,
+        lounge_relax: 1.2, read_book: 1.1, meeting_sit: 0.9,
+        greenhouse_relax: 1.4, balcony_relax: 1.4, watch_tv: 1.1,
+        play_arcade: 0.7, play_foosball: 0.8, play_console: 0.9, beanbag_relax: 0.9,
       },
     },
     {
       id: 'gamer',
       label: 'Santai & Game',
       weights: {
-        play_arcade: 2.2, play_foosball: 2.2, play_console: 2.4, beanbag_relax: 1.8,
-        socialize: 1.3, bar_coffee: 1.0, make_coffee: 0.9, stroll: 1.0,
-        lounge_relax: 1.0, greenhouse_relax: 1.0, balcony_relax: 1.0,
-        read_book: 0.7, meeting_sit: 0.8,
+        play_arcade: 2.3, play_foosball: 2.2, play_console: 2.5, watch_tv: 2.0, beanbag_relax: 1.8,
+        socialize: 1.3, bar_coffee: 1.1, make_coffee: 1.0, stroll: 0.9,
+        lounge_relax: 1.0, greenhouse_relax: 0.9, balcony_relax: 1.0,
+        read_book: 0.7, meeting_sit: 0.7,
       },
     },
     {
       id: 'reader',
       label: 'Tenang & Fokus',
       weights: {
-        read_book: 2.4, lounge_relax: 2.0, greenhouse_relax: 2.1, balcony_relax: 1.9,
-        meeting_sit: 1.5, make_coffee: 1.3, bar_coffee: 1.1, beanbag_relax: 1.0,
-        stroll: 0.9, socialize: 0.8, play_arcade: 0.6, play_foosball: 0.6, play_console: 0.7,
+        read_book: 2.6, lounge_relax: 2.1, watch_tv: 1.8, greenhouse_relax: 2.0, balcony_relax: 1.9,
+        meeting_sit: 1.3, make_coffee: 1.3, bar_coffee: 1.2, beanbag_relax: 1.1,
+        stroll: 0.8, socialize: 0.8, play_arcade: 0.6, play_foosball: 0.6, play_console: 0.7,
       },
     },
     {
       id: 'social',
       label: 'Kolaboratif',
       weights: {
-        socialize: 2.4, meeting_sit: 2.0, bar_coffee: 1.6, play_foosball: 1.5,
-        greenhouse_relax: 1.5, balcony_relax: 1.4, play_console: 1.3,
-        stroll: 1.3, make_coffee: 1.2, lounge_relax: 1.0, beanbag_relax: 0.9,
-        read_book: 0.8, play_arcade: 0.8,
+        socialize: 2.3, meeting_sit: 1.8, bar_coffee: 1.8, play_foosball: 1.7,
+        watch_tv: 1.7, greenhouse_relax: 1.4, balcony_relax: 1.5, play_console: 1.5,
+        stroll: 1.1, make_coffee: 1.3, lounge_relax: 1.2, beanbag_relax: 1.0,
+        read_book: 0.9, play_arcade: 0.9,
       },
     },
   ];
@@ -66,14 +66,14 @@ const OfficeBehavior = (() => {
   }
 
   // Baca jam lokal saat memilih rencana baru, bukan waktu pratinjau cahaya.
-  const morning = { make_coffee: 3, bar_coffee: 2.5, stroll: 2, greenhouse_relax: 1.6 };
-  const midday = { socialize: 2, meeting_sit: 2, lounge_relax: 1.6, read_book: 1.5, bar_coffee: 1.4 };
-  const afternoon = { balcony_relax: 3, greenhouse_relax: 2, stroll: 2, make_coffee: 1.5, play_foosball: 1.5 };
-  const evening = { play_arcade: 2.5, play_console: 2.5, play_foosball: 2, socialize: 1.5, lounge_relax: 2 };
-  const night = { read_book: 3, lounge_relax: 2.5, beanbag_relax: 2.5, make_coffee: 0.4, bar_coffee: 0.4, socialize: 0.5 };
+  const morning = { make_coffee: 3, bar_coffee: 2.5, read_book: 1.8, greenhouse_relax: 1.8, balcony_relax: 1.6, stroll: 1.4 };
+  const midday = { socialize: 2, meeting_sit: 1.8, lounge_relax: 1.8, read_book: 1.5, bar_coffee: 1.5, balcony_relax: 1.4 };
+  const afternoon = { play_console: 2.4, play_arcade: 2.1, play_foosball: 2.0, bar_coffee: 1.7, make_coffee: 1.6, balcony_relax: 1.8 };
+  const evening = { watch_tv: 2.8, play_console: 2.4, read_book: 2.1, lounge_relax: 2.2, beanbag_relax: 1.8, socialize: 1.4 };
+  const lateNight = { watch_tv: 2.5, read_book: 3.0, lounge_relax: 2.6, beanbag_relax: 2.2, stroll: 0.35, make_coffee: 0.3, bar_coffee: 0.4, socialize: 0.4 };
 
   function routineWeights(hour) {
-    if (hour < 5 || hour >= 22) return night;
+    if (hour < 5 || hour >= 23) return lateNight;
     if (hour < 11) return morning;
     if (hour < 15) return midday;
     if (hour < 18) return afternoon;
@@ -156,12 +156,18 @@ const OfficeBehavior = (() => {
    */
   function pickNextPlan(ch, map, allCharacters, nowSec, rng = Math.random) {
     if (ch.status !== 'ready') return null;
+    const customProfile = typeof AgentProfiles !== 'undefined' ? AgentProfiles.behaviorProfile(ch.id) : null;
+    if (customProfile && customProfile.autonomous === false) return null;
     const personality = getPersonality(ch.id);
     const routine = routineWeights(new Date().getHours());
+    const durationMul = customProfile?.idleDuration || 1;
+    const walkFreq = customProfile?.walkFrequency || 1;
     // Variasi stabil per aktivitas, juga bagi dua agen dengan profil yang sama.
     function weightFor(type) {
       const preference = 0.8 + (hashId(ch.id + ':' + type) % 41) / 100;
-      return (personality.weights[type] ?? 1) * (routine[type] ?? 1) * preference;
+      const baseW = customProfile?.weights?.[type] ?? (personality.weights[type] ?? 1);
+      const strollFactor = type === 'stroll' ? walkFreq : 1;
+      return baseW * (routine[type] ?? 1) * preference * strollFactor;
     }
     const readyPeers = allCharacters.filter((other) => other.id !== ch.id && other.status === 'ready');
     const activities = map.activities || [];
@@ -181,7 +187,7 @@ const OfficeBehavior = (() => {
             kind: 'object',
             activityType: chosen.activityType,
             object: chosen,
-            durationSec: randomRange(chosen.durationRange[0], chosen.durationRange[1], rng),
+            durationSec: randomRange(chosen.durationRange[0], chosen.durationRange[1], rng) * durationMul,
             cooldownSec: chosen.cooldownSec || 28,
             partnerId: getOwner(chosen.pairId),
           };
@@ -190,6 +196,17 @@ const OfficeBehavior = (() => {
     }
 
     // 2. Kumpulkan seluruh kandidat objek yang bebas reservasi & tidak sedang cooldown.
+    // Beri bonus sosial moderat ketika ada rekan siap di grup furniture yang sama (nonton TV bareng,
+    // ngopi bareng, sofa bareng, foosball berdua) tanpa memaksa semua agen selalu bersama.
+    const occupiedGroups = new Set();
+    for (const act of activities) {
+      if (!act.furnitureGroup) continue;
+      const owner = getOwner(act.id);
+      if (owner && owner !== ch.id && readyPeers.some((p) => p.id === owner)) {
+        occupiedGroups.add(act.furnitureGroup);
+      }
+    }
+
     const candidates = [];
     for (const act of activities) {
       if (isReserved(act.id, ch.id)) continue;
@@ -200,11 +217,21 @@ const OfficeBehavior = (() => {
         // Untuk memulai percakapan baru, pastikan pasangannya juga masih kosong.
         if (act.pairId && isReserved(act.pairId, ch.id)) continue;
       }
-      const weight = weightFor(act.activityType);
+      let weight = weightFor(act.activityType);
+      if (ch.lastActivityType && ch.lastActivityType === act.activityType) weight *= 0.25;
+      if (act.furnitureGroup && occupiedGroups.has(act.furnitureGroup)) weight *= 1.85;
       candidates.push({ kind: 'object', object: act, weight });
     }
 
-    // 3. Tambahkan opsi berjalan santai mengelilingi kantor (dengan jeda menikmati suasana).
+    // 3. Opsi berinteraksi / mengelus kucing kantor V6 bila kucing sedang siap & tidak sedang dielus
+    if (typeof OfficePet !== 'undefined' && OfficePet.canBePetted?.() && !isOnCooldown(ch.id, 'pet_cat', nowSec)) {
+      candidates.push({
+        kind: 'pet_cat',
+        weight: weightFor('lounge_relax') * 0.65,
+      });
+    }
+
+    // 4. Tambahkan opsi berjalan santai mengelilingi kantor (dengan jeda menikmati suasana).
     if (!isOnCooldown(ch.id, 'stroll', nowSec) && map.wanderSpots?.length) {
       candidates.push({
         kind: 'stroll',
@@ -226,6 +253,31 @@ const OfficeBehavior = (() => {
       }
     }
 
+    if (picked.kind === 'pet_cat') {
+      release(ch.id);
+      const spot = typeof OfficePet !== 'undefined' ? OfficePet.reserveForPetting?.(ch.id, map) : null;
+      if (!spot) return null;
+      return {
+        kind: 'pet_cat',
+        activityType: 'pet_cat',
+        object: {
+          id: 'office_cat_pet',
+          floorId: spot.floorId,
+          activityType: 'pet_cat',
+          label: 'Mengelus kucing kantor',
+          zoneLabel: spot.floorId === 'floor-2' ? 'Taman · Lt. 2' : 'Kantor · Lt. 1',
+          facing: 'right',
+          approachCellX: spot.cellX,
+          approachCellY: spot.cellY,
+          approachX: spot.x,
+          approachY: spot.y,
+          canSit: false,
+        },
+        durationSec: randomRange(16, 26, rng) * durationMul,
+        cooldownSec: 55,
+      };
+    }
+
     if (picked.kind === 'stroll') {
       release(ch.id);
       return {
@@ -234,19 +286,25 @@ const OfficeBehavior = (() => {
         object: null,
         label: 'Berjalan santai',
         zoneLabel: 'Keliling Kantor',
-        durationSec: randomRange(6, 11, rng),
-        cooldownSec: 18,
+        durationSec: randomRange(12, 22, rng) * durationMul,
+        cooldownSec: Math.max(12, Math.round(24 / walkFreq)),
       };
     }
 
     const obj = picked.object;
     if (!reserve(ch.id, obj.id)) return null;
+    // Durasi aktivitas santai V6 bervariasi alami antara 20–120 detik (diskalakan durasi preferensi).
+    const baseMin = Math.max(20, obj.durationRange[0] * 2);
+    const baseMax = Math.min(120, Math.max(baseMin + 15, obj.durationRange[1] * 4));
+    const durationSec = obj.activityType === 'make_coffee'
+      ? randomRange(6, 10, rng)
+      : Math.min(120, randomRange(baseMin, baseMax, rng) * durationMul);
     return {
       kind: 'object',
       activityType: obj.activityType,
       object: obj,
-      durationSec: randomRange(obj.durationRange[0], obj.durationRange[1], rng),
-      cooldownSec: obj.cooldownSec || 28,
+      durationSec,
+      cooldownSec: obj.cooldownSec || 34,
       partnerId: obj.pairId ? getOwner(obj.pairId) : null,
     };
   }
@@ -264,7 +322,15 @@ const OfficeBehavior = (() => {
     }
     if (ch.onStairs) {
       const goingUp = ch.stairDir === 'up';
-      if (ch.status === 'working') {
+      if (ch.groupDiscussing) {
+      return {
+        text: ch.groupName ? `Diskusi tim · ${ch.groupName}` : 'Diskusi tim di ruang meeting',
+        zone: ch.onStairs ? 'Tangga' : 'Ruang Meeting · Lt. 1',
+        mode: 'muse',
+      };
+    }
+
+    if (ch.status === 'working') {
         const desk = map?.desks?.[ch.deskIndex];
         const deskName = desk?.label || 'Meja Kerja';
         return {
@@ -277,6 +343,14 @@ const OfficeBehavior = (() => {
         text: goingUp ? 'Naik tangga ke Lantai 2' : 'Turun tangga ke Lantai 1',
         zone: 'Tangga',
         mode: ch.status === 'ready' ? 'autonomous' : 'muse',
+      };
+    }
+
+    if (ch.groupDiscussing) {
+      return {
+        text: ch.groupName ? `Diskusi tim · ${ch.groupName}` : 'Diskusi tim di ruang meeting',
+        zone: ch.onStairs ? 'Tangga' : 'Ruang Meeting · Lt. 1',
+        mode: 'muse',
       };
     }
 
@@ -310,6 +384,37 @@ const OfficeBehavior = (() => {
         return { text: `Mengobrol dengan ${partner.alias}`, zone: plan.object.zoneLabel, mode: 'autonomous' };
       }
       return { text: plan.object.label || 'Bersosialisasi', zone: plan.object.zoneLabel, mode: 'autonomous' };
+    }
+
+    if (ch.v7Clip === 'watchTV' || ch.v7Clip === 'recline') {
+      return { text: 'Menonton TV di bean bag', zone: plan?.object?.zoneLabel || 'Lounge Media · Lt. 2', mode: 'autonomous' };
+    }
+    if (ch.v7Clip === 'controller') {
+      return { text: 'Bermain game di TV', zone: plan?.object?.zoneLabel || 'Lounge Media · Lt. 2', mode: 'autonomous' };
+    }
+    if (ch.v7Clip === 'barCoffee' || ch.v7Clip === 'sipSide') {
+      return { text: 'Menikmati kopi', zone: plan?.object?.zoneLabel || floorLbl, mode: 'autonomous' };
+    }
+    if (ch.v7Clip === 'carryCup') {
+      return { text: 'Membawa kopi menuju tempat duduk', zone: floorLbl, mode: 'autonomous' };
+    }
+    if (ch.v7Clip === 'arcade') {
+      return { text: 'Bermain arcade', zone: 'Area Game · Lt. 1', mode: 'autonomous' };
+    }
+    if (ch.v7Clip === 'foosball') {
+      return { text: 'Bermain foosball', zone: 'Area Game · Lt. 1', mode: 'autonomous' };
+    }
+    if (ch.v7Clip === 'wave') {
+      return { text: 'Menyapa rekan kantor', zone: floorLbl, mode: 'autonomous' };
+    }
+    if (ch.v6Clip === 'pet') {
+      return { text: 'Mengelus kucing kantor', zone: floorLbl, mode: 'autonomous' };
+    }
+    if (ch.v6Clip === 'yawn') {
+      return { text: 'Menguap sejenak', zone: plan?.object?.zoneLabel || floorLbl, mode: 'autonomous' };
+    }
+    if (ch.v6Clip === 'phone') {
+      return { text: 'Mengecek smartphone', zone: plan?.object?.zoneLabel || floorLbl, mode: 'autonomous' };
     }
 
     if (plan.object) {

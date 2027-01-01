@@ -24,8 +24,8 @@ use muse_core::{
     auth::{self, Pairing},
     backup::{self, Backup, BackupError},
     model::{
-        Account, Agent, AgentKind, CharacterAppearance, Data, Device, Group, GroupMode, Network, NetworkKind,
-        Prompt, Skill, TaskList,
+        Account, Agent, AgentKind, CharacterAppearance, Data, Device, Group, GroupDeliverable, GroupDoc,
+        GroupMode, GroupTask, Network, NetworkKind, Prompt, Skill, TaskList,
     },
     new_id, quota, skills,
     store::{self, StoreError},
@@ -127,6 +127,8 @@ pub struct App<E> {
     avatars: Mutex<std::collections::HashSet<String>>,
     /// Pekerjaan aktif sisi server (pengiriman chat / giliran grup) per akun.
     active_work: Mutex<HashMap<String, Vec<String>>>,
+    /// Diskusi grup yang sedang berlangsung (group_id -> (group_name, member_ids)) untuk integrasi ruang meeting Virtual Office.
+    active_discussions: Mutex<HashMap<String, (String, Vec<String>)>>,
     /// Permintaan persetujuan yang sedang diproses agar tidak terjadi double submission.
     in_flight_approvals: Mutex<std::collections::HashSet<String>>,
     /// Dipegang selama pengaturan VPN diterapkan.
@@ -188,6 +190,7 @@ impl<E: Engine> App<E> {
             peers: Mutex::default(),
             avatars: Mutex::default(),
             active_work: Mutex::default(),
+            active_discussions: Mutex::default(),
             in_flight_approvals: Mutex::default(),
             applying: tokio::sync::Mutex::default(),
             update_cache: Mutex::default(),
@@ -199,6 +202,30 @@ impl<E: Engine> App<E> {
     pub fn begin_work(&self, id: &str, label: impl Into<String>) -> WorkGuard<'_, E> {
         self.active_work.lock().unwrap().entry(id.into()).or_default().push(label.into());
         WorkGuard { app: self, account_id: id.into() }
+    }
+
+    pub fn begin_discussion(&self, group_id: &str, group_name: &str, members: Vec<String>) {
+        self.active_discussions.lock().unwrap().insert(group_id.into(), (group_name.into(), members));
+    }
+
+    pub fn end_discussion(&self, group_id: &str) {
+        self.active_discussions.lock().unwrap().remove(group_id);
+    }
+
+    /// Memeriksa apakah sisa kuota akun Muse berada di bawah atau sama dengan batas aman (%) diskusi.
+    pub fn account_quota_below(&self, id: &str, floor_percent: u8) -> bool {
+        let data = self.data.lock().unwrap();
+        let Some(acc) = data.accounts.iter().find(|a| a.id == id) else {
+            return false;
+        };
+        let Some(q) = &acc.quota else {
+            return false;
+        };
+        let Some(used) = q.plan_used_percent else {
+            return false;
+        };
+        let left = 100u8.saturating_sub(used);
+        left <= floor_percent
     }
 
     /// Kode baru menggantikan kode sebelumnya.
@@ -399,7 +426,10 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/accounts/{id}/refresh", post(refresh))
         .route("/accounts/{id}/new-chat", post(new_chat))
         .route("/accounts/{id}/main-chat", post(main_chat))
-        .route("/accounts/{id}/chat", get(read_chat).post(send_chat))
+        .route(
+            "/accounts/{id}/chat",
+            get(read_chat).post(send_chat).layer(DefaultBodyLimit::max(22 * 1024 * 1024)),
+        )
         .route("/unread", get(unread))
         .route("/accounts/{id}/read", post(mark_read))
         .route("/accounts/{id}/continue", post(continue_chat))
@@ -567,9 +597,14 @@ async fn state<E: Engine>(
     let groups: Vec<_> = data
         .groups
         .iter()
-        .map(
-            |g| json!({ "id": g.id, "name": g.name, "mode": g.mode, "members": g.members, "roles": g.roles }),
-        )
+        .map(|g| {
+            json!({
+                "id": g.id, "name": g.name, "mode": g.mode, "members": g.members, "roles": g.roles,
+                "goal": g.goal, "instructions": g.instructions, "shared_context": g.shared_context,
+                "max_discussion_rounds": g.max_discussion_rounds, "quota_limit_percent": g.quota_limit_percent,
+                "documents": g.documents, "deliverables": g.deliverables, "tasks": g.tasks,
+            })
+        })
         .collect();
     Json(json!({
         "accounts": data.accounts, "skills": data.skills, "devices": devices, "groups": groups,
@@ -655,6 +690,18 @@ struct AccountPatch {
     pinned: Option<bool>,
     direct: Option<bool>,
     character: Option<CharacterAppearance>,
+    profile: Option<Value>,
+}
+
+fn clean_profile(profile: Value) -> Outcome<Value> {
+    if !profile.is_object() {
+        return Err(Failure::bad("isian_tidak_sah"));
+    }
+    let size = serde_json::to_vec(&profile).map_err(|_| Failure::bad("isian_tidak_sah"))?.len();
+    if size > 16 * 1024 {
+        return Err(Failure::bad("isian_tidak_sah"));
+    }
+    Ok(profile)
 }
 
 fn clean_character(c: CharacterAppearance) -> Outcome<CharacterAppearance> {
@@ -684,6 +731,7 @@ async fn edit_account<E: Engine>(
     let alias = body.alias.map(|a| required(&a, 60)).transpose()?;
     let tags = body.tags.map(|t| t.iter().map(|t| required(t, 30)).collect::<Result<_, _>>()).transpose()?;
     let character = body.character.map(clean_character).transpose()?;
+    let profile = body.profile.map(clean_profile).transpose()?;
     let account = app.update(|d| {
         let a = d.accounts.iter_mut().find(|a| a.id == id).ok_or_else(Failure::not_found)?;
         a.alias = alias.unwrap_or(std::mem::take(&mut a.alias));
@@ -692,6 +740,9 @@ async fn edit_account<E: Engine>(
         a.direct = body.direct.unwrap_or(a.direct);
         if let Some(ch) = character {
             a.character = Some(ch);
+        }
+        if let Some(prof) = profile {
+            a.profile = Some(prof);
         }
         Ok(Json(a.clone()))
     })?;
@@ -1047,6 +1098,21 @@ async fn glance<E: Engine>(State(app): Shared<E>) -> Json<Value> {
             }
         }
     }
+    let discussions: Vec<(String, String, Vec<String>)> = {
+        let disc = app.active_discussions.lock().unwrap();
+        disc.iter().map(|(gid, (name, members))| (gid.clone(), name.clone(), members.clone())).collect()
+    };
+    for (gid, gname, members) in discussions {
+        for member_id in members {
+            let entry =
+                map.entry(member_id).or_insert_with(|| json!({ "ok": true, "approvals": [], "last": "" }));
+            if let Some(obj) = entry.as_object_mut() {
+                obj.insert("groupDiscussing".into(), Value::Bool(true));
+                obj.insert("groupId".into(), Value::String(gid.clone()));
+                obj.insert("groupName".into(), Value::String(gname.clone()));
+            }
+        }
+    }
     Json(Value::Object(map))
 }
 
@@ -1093,6 +1159,25 @@ async fn read_chat<E: Engine>(
 struct NewMessage {
     text: String,
     skill_id: Option<String>,
+    #[serde(default)]
+    files: Vec<Upload>,
+}
+
+fn validate_uploads(files: &[Upload]) -> Outcome<()> {
+    let valid = |f: &Upload| {
+        !f.name.is_empty()
+            && f.name.chars().count() <= 200
+            && !f.name.chars().any(|c| c.is_control() || "/\\".contains(c))
+            && !f.data.is_empty()
+            && f.data.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+    };
+    if files.len() > 4
+        || !files.iter().all(valid)
+        || files.iter().map(|f| f.data.len()).sum::<usize>() > 20 * 1024 * 1024
+    {
+        return Err(Failure::bad("berkas_tidak_sah"));
+    }
+    Ok(())
 }
 
 async fn send_chat<E: Engine>(
@@ -1101,12 +1186,29 @@ async fn send_chat<E: Engine>(
     Json(body): Json<NewMessage>,
 ) -> Outcome {
     app.account(&id)?;
-    let text = required(&body.text, usize::MAX)?;
+    let text = match body.text.trim() {
+        "" if !body.files.is_empty() => String::new(),
+        _ => required(&body.text, usize::MAX)?,
+    };
+    if !body.files.is_empty() {
+        validate_uploads(&body.files)?;
+    }
     let skill = app.skill(body.skill_id.as_deref())?;
+    let composed = skills::compose(skill.as_ref(), &text);
+    let label = text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .map(|line| line.trim().chars().take(80).collect::<String>())
+        .unwrap_or_else(|| "Mengirim berkas ke Muse".into());
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
-    let _work = app.begin_work(&id, "Mengirim pesan ke Muse");
-    app.note_login(&id, app.engine.send(&id, &skills::compose(skill.as_ref(), &text)).await)?;
+    let _work = app.begin_work(&id, label);
+    let sent = if body.files.is_empty() {
+        app.engine.send(&id, &composed).await
+    } else {
+        app.engine.send_files(&id, &composed, &json!(body.files)).await
+    };
+    app.note_login(&id, sent)?;
     done()
 }
 
@@ -1552,6 +1654,22 @@ struct GroupBody {
     members: Vec<String>,
     #[serde(default)]
     roles: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default)]
+    goal: Option<String>,
+    #[serde(default)]
+    instructions: Option<String>,
+    #[serde(default)]
+    shared_context: Option<bool>,
+    #[serde(default)]
+    max_discussion_rounds: Option<u8>,
+    #[serde(default)]
+    quota_limit_percent: Option<u8>,
+    #[serde(default)]
+    documents: Option<Vec<GroupDoc>>,
+    #[serde(default)]
+    deliverables: Option<Vec<GroupDeliverable>>,
+    #[serde(default)]
+    tasks: Option<Vec<GroupTask>>,
 }
 
 impl GroupBody {
@@ -1573,6 +1691,88 @@ impl GroupBody {
             }
         }
         group.roles.retain(|id, _| group.members.contains(id));
+        if let Some(goal) = self.goal {
+            group.goal = goal.trim().chars().take(1200).collect();
+        }
+        if let Some(instructions) = self.instructions {
+            group.instructions = instructions.trim().chars().take(2400).collect();
+        }
+        if let Some(shared) = self.shared_context {
+            group.shared_context = shared;
+        }
+        if let Some(rounds) = self.max_discussion_rounds {
+            group.max_discussion_rounds = rounds.clamp(1, 3);
+        }
+        if let Some(limit) = self.quota_limit_percent {
+            group.quota_limit_percent = limit.min(50);
+        }
+        if let Some(docs) = self.documents {
+            group.documents = docs
+                .into_iter()
+                .take(40)
+                .filter_map(|mut d| {
+                    let title = d.title.trim().chars().take(120).collect::<String>();
+                    if title.is_empty() {
+                        return None;
+                    }
+                    if d.id.trim().is_empty() {
+                        d.id = new_id();
+                    }
+                    d.title = title;
+                    d.content = d.content.trim().chars().take(12_000).collect();
+                    if d.added_at_ms == 0 {
+                        d.added_at_ms = now_ms();
+                    }
+                    Some(d)
+                })
+                .collect();
+        }
+        if let Some(deliverables) = self.deliverables {
+            group.deliverables = deliverables
+                .into_iter()
+                .take(60)
+                .filter_map(|mut item| {
+                    let title = item.title.trim().chars().take(140).collect::<String>();
+                    if title.is_empty() {
+                        return None;
+                    }
+                    if item.id.trim().is_empty() {
+                        item.id = new_id();
+                    }
+                    item.title = title;
+                    item.content = item.content.trim().chars().take(20_000).collect();
+                    if item.created_at_ms == 0 {
+                        item.created_at_ms = now_ms();
+                    }
+                    Some(item)
+                })
+                .collect();
+        }
+        if let Some(tasks) = self.tasks {
+            group.tasks = tasks
+                .into_iter()
+                .take(100)
+                .filter_map(|mut t| {
+                    let title = t.title.trim().chars().take(140).collect::<String>();
+                    if title.is_empty() {
+                        return None;
+                    }
+                    if t.id.trim().is_empty() {
+                        t.id = new_id();
+                    }
+                    t.title = title;
+                    t.description = t.description.trim().chars().take(2000).collect();
+                    t.result = t.result.trim().chars().take(2000).collect();
+                    if !matches!(t.status.as_str(), "queued" | "working" | "done" | "failed") {
+                        t.status = "queued".into();
+                    }
+                    if t.created_at_ms == 0 {
+                        t.created_at_ms = now_ms();
+                    }
+                    Some(t)
+                })
+                .collect();
+        }
         if (2..=50).contains(&group.members.len()) {
             Ok(())
         } else {
@@ -1631,6 +1831,14 @@ struct GroupQuestion {
     #[serde(default)]
     to: Vec<String>,
     network_input: Option<String>,
+    #[serde(default)]
+    reply_to: Option<String>,
+    #[serde(default)]
+    delivery_mode: Option<String>,
+    #[serde(default)]
+    attachments: Vec<String>,
+    #[serde(default)]
+    attachment_context: Option<String>,
 }
 
 async fn send_group<E: Engine>(
@@ -1640,13 +1848,29 @@ async fn send_group<E: Engine>(
 ) -> Outcome {
     let text = required(&body.text, usize::MAX)?;
     let skill = app.skill(body.skill_id.as_deref())?;
+    let mut prompt = skills::compose(skill.as_ref(), &text);
+    if let Some(ctx) = body.attachment_context.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let clipped: String = ctx.chars().take(12_000).collect();
+        prompt.push_str("\n\nLampiran teks dari pemilik:\n");
+        prompt.push_str(&clipped);
+    }
+    let clean_attachments: Vec<String> = body
+        .attachments
+        .into_iter()
+        .take(4)
+        .map(|s| s.trim().chars().take(120).collect::<String>())
+        .filter(|s| !s.is_empty())
+        .collect();
     groups::start(
         &app,
         &id,
         &text,
-        skills::compose(skill.as_ref(), &text),
+        prompt,
         body.to,
         body.network_input.as_deref(),
+        body.reply_to,
+        body.delivery_mode,
+        clean_attachments,
     )?;
     done()
 }

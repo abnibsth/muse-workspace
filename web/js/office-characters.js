@@ -161,10 +161,18 @@ const OfficeCharacters = (() => {
     return {
       kind: 'activity',
       id: obj.id,
+      furnitureId: obj.furnitureId || obj.id,
+      furnitureType: obj.furnitureType || 'chair',
+      furnitureGroup: obj.furnitureGroup || null,
       floorId: obj.floorId || 'floor-1',
       facing: obj.facing || 'up',
+      seatFacing: obj.seatFacing || (obj.facing === 'down' ? 'front' : obj.facing === 'left' ? 'left' : obj.facing === 'right' ? 'right' : 'back'),
       approachX: obj.approachX,
       approachY: obj.approachY,
+      exitX: obj.exitX ?? obj.approachX,
+      exitY: obj.exitY ?? obj.approachY,
+      hipX: Number.isFinite(obj.hipX) ? obj.hipX : null,
+      hipY: Number.isFinite(obj.hipY) ? obj.hipY : null,
       seatX: obj.seatX,
       seatY: obj.seatY,
       chairFloor: obj.chairFloor,
@@ -174,7 +182,20 @@ const OfficeCharacters = (() => {
       backH: obj.backH ?? null,
       chairForeground: Boolean(obj.chairForeground),
       clipSeated: Boolean(obj.clipSeated),
+      interactionTarget: obj.interactionTarget || null,
     };
+  }
+
+  function isV7HipSeat(seat) {
+    return Boolean(seat && seat.kind === 'activity' && Number.isFinite(seat.hipX) && Number.isFinite(seat.hipY) && !seat.chairForeground);
+  }
+
+  function v7TransitionForSeat(seat, standing = false) {
+    const f = seat?.seatFacing || 'front';
+    if (f === 'back') return { clip: standing ? 'standBack' : 'sitBack', flip: false };
+    if (f === 'left') return { clip: standing ? 'standSide' : 'sitSide', flip: true };
+    if (f === 'right') return { clip: standing ? 'standSide' : 'sitSide', flip: false };
+    return { clip: standing ? 'standFront' : 'sitFront', flip: false };
   }
 
   function getSpriteId(account) {
@@ -252,10 +273,18 @@ const OfficeCharacters = (() => {
     return set;
   }
 
-  function assignDeskIndex(map, fallbackIndex) {
+  function assignDeskIndex(map, fallbackIndex, acc = null) {
+    const pref = acc && typeof AgentProfiles !== 'undefined' ? AgentProfiles.behaviorProfile(acc.id) : null;
+    if (pref && Number.isInteger(pref.deskIndex) && map.desks.some((d) => d.index === pref.deskIndex)) {
+      return pref.deskIndex;
+    }
     const used = new Set();
     for (const ch of entities.values()) {
       used.add(ch.deskIndex);
+    }
+    if (pref && (pref.floorId === 'floor-1' || pref.floorId === 'floor-2')) {
+      const floorFree = map.desks.find((d) => d.floorId === pref.floorId && !used.has(d.index));
+      if (floorFree) return floorFree.index;
     }
     for (const d of map.desks) {
       if (!used.has(d.index)) return d.index;
@@ -317,8 +346,107 @@ const OfficeCharacters = (() => {
     ch.stairDir = first?.stairDir || null;
   }
 
+  function clearV7Activity(ch) {
+    ch.v7Clip = null;
+    ch.pendingV7Clip = null;
+    ch.pendingV7Flip = false;
+    ch.v7ElapsedMs = 0;
+    ch.v7Flip = false;
+  }
+
+  function startV7Clip(ch, clipName, flip = false, restart = false) {
+    if (!clipName) return clearV7Activity(ch);
+    if (ch.v7Clip === clipName && ch.v7Flip === Boolean(flip) && !restart) return;
+    ch.v7Clip = clipName;
+    ch.v7Flip = Boolean(flip);
+    const clipSpec = typeof OfficeSprites !== 'undefined' ? OfficeSprites.getV7Clip?.(clipName) : null;
+    const isLoop = clipSpec ? clipSpec.loop !== false : false;
+    ch.v7ElapsedMs = (isLoop && !restart) ? Math.floor(Math.random() * 600) : 0;
+    if (typeof OfficeSprites !== 'undefined') OfficeSprites.ensureV7Pages?.(ch.spriteId);
+  }
+
+  function clearV6Activity(ch) {
+    if (ch.v6Clip === 'pet' && typeof OfficePet !== 'undefined') {
+      OfficePet.releasePetting?.(ch.id);
+    }
+    ch.v6Clip = null;
+    ch.pendingV6Clip = null;
+    ch.v6ElapsedMs = 0;
+    ch.v6HoldMs = 0;
+    ch.v6FlipX = false;
+    ch.petHeartTimer = 0;
+  }
+
+  /**
+   * Memilih pose V7 directional atau V6 berdasarkan orientasi furniture aktual.
+   * DILARANG memainkan pose duduk pada objek tanpa seat anchor valid (tidak boleh duduk di lantai).
+   */
+  function pickActivityPose(ch, obj) {
+    if (ch.status !== 'ready' || !obj) return null;
+    const activityType = obj.activityType;
+    // 1. Aktivitas berdiri (tidak duduk di lantai!)
+    if (!obj.canSit) {
+      if (activityType === 'play_arcade') return { engine: 'v7', clip: 'arcade', flip: false };
+      if (activityType === 'play_foosball') return { engine: 'v7', clip: 'foosball', flip: false };
+      if (activityType === 'pet_cat') return { engine: 'v6', clip: 'pet' };
+      return null; // V4 idle directional yang wajar
+    }
+
+    // 2. Aktivitas duduk pada furniture terkalibrasi (wajib punya hipX & hipY valid)
+    if (!Number.isFinite(obj.hipX) || !Number.isFinite(obj.hipY)) return null;
+    const seatFacing = obj.seatFacing || 'front';
+
+    // Arah belakang (menghadap TV / Coffee Bar) -> WAJIB V7 back-facing!
+    if (seatFacing === 'back') {
+      if (obj.furnitureGroup === 'f2_tv_lounge' || activityType === 'watch_tv' || activityType === 'play_console') {
+        if (activityType === 'play_console') return { engine: 'v7', clip: 'controller', flip: false };
+        return { engine: 'v7', clip: Math.random() < 0.32 ? 'recline' : 'watchTV', flip: false };
+      }
+      if (activityType === 'bar_coffee') return { engine: 'v7', clip: 'barCoffee', flip: false };
+      return null; // Kursi meeting belakang memakai pose duduk V4
+    }
+
+    // Arah samping (kursi rotan, armchair samping, bean bag game Lantai 1) -> V7 side-facing!
+    if (seatFacing === 'left' || seatFacing === 'right') {
+      const flip = seatFacing === 'left';
+      if (ch.carryingCoffee || activityType === 'bar_coffee') return { engine: 'v7', clip: 'sipSide', flip };
+      return { engine: 'v7', clip: 'loungeSide', flip };
+    }
+
+    // Arah depan (sofa Lantai 1 & 2) -> V6 read/phone/yawn/coffee/relax atau V7 loungeFront (hip-aligned!)
+    const hour = new Date().getHours();
+    const tiredHours = hour >= 19 || hour < 6;
+    if (ch.carryingCoffee || activityType === 'bar_coffee') return { engine: 'v6', clip: 'coffee' };
+    if (activityType === 'read_book') return { engine: 'v6', clip: 'read' };
+    const r = Math.random();
+    if (r < (tiredHours ? 0.22 : 0.12)) return { engine: 'v6', clip: 'yawn' };
+    if (r < 0.50) return { engine: 'v6', clip: 'phone' };
+    if (r < 0.74) return { engine: 'v7', clip: 'loungeFront', flip: false };
+    return { engine: 'v6', clip: 'relax' };
+  }
+
+  function startV6Clip(ch, clipName) {
+    if (!clipName) return clearV6Activity(ch);
+    clearV7Activity(ch);
+    if (ch.v6Clip === clipName) return; // Idempotent: jangan reset jam animasi saat polling!
+    ch.v6Clip = clipName;
+    const isLoop = clipName !== 'yawn';
+    ch.v6ElapsedMs = isLoop ? Math.floor(Math.random() * 900) : 0;
+    ch.v6HoldMs = 0;
+    ch.v6FlipX = false;
+    ch.petHeartTimer = 0;
+    if (typeof OfficeSprites !== 'undefined') OfficeSprites.ensureV6Atlas?.(ch.spriteId);
+  }
+
   function clearIdlePlan(ch, markCooldown = false) {
+    clearV6Activity(ch);
+    clearV7Activity(ch);
+    ch.carryingCoffee = false;
+    if (ch.idlePlan?.activityType === 'pet_cat' && typeof OfficePet !== 'undefined') {
+      OfficePet.releasePetting?.(ch.id);
+    }
     if (markCooldown && ch.idlePlan && typeof OfficeBehavior !== 'undefined') {
+      ch.lastActivityType = ch.idlePlan.activityType;
       OfficeBehavior.markCooldown(ch.id, ch.idlePlan.activityType, simTimeSec, ch.idlePlan.cooldownSec || 26);
     }
     if (typeof OfficeBehavior !== 'undefined') {
@@ -330,18 +458,29 @@ const OfficeCharacters = (() => {
 
   function applySeatPosition(ch, seat, map) {
     const e = smoothstep(ch.sitProgress);
-    ch.wx = seat.approachX + (seat.seatX - seat.approachX) * e;
-    ch.wy = seat.approachY + (seat.seatY - seat.approachY) * e;
+    const targetX = Number.isFinite(seat.hipX) ? seat.hipX : seat.seatX;
+    const targetY = Number.isFinite(seat.hipY) ? seat.hipY : seat.seatY;
+    const baseX = ch.animState === STATES.STANDING_UP ? (seat.exitX ?? seat.approachX) : seat.approachX;
+    const baseY = ch.animState === STATES.STANDING_UP ? (seat.exitY ?? seat.approachY) : seat.approachY;
+    ch.wx = baseX + (targetX - baseX) * e;
+    ch.wy = baseY + (targetY - baseY) * e;
     if (seat.floorId) ch.floorId = seat.floorId;
     syncGridFromWorld(ch, map);
   }
 
   function startSittingDown(ch, seat, map) {
     clearPath(ch);
+    clearV6Activity(ch);
     ch.seatTarget = seat;
     ch.dir = seat.facing || 'up';
     setAnimState(ch, STATES.SITTING_DOWN);
-    ch.clipPlayer?.setClip('sit_down');
+    if (isV7HipSeat(seat)) {
+      const tr = v7TransitionForSeat(seat, false);
+      startV7Clip(ch, tr.clip, tr.flip, true);
+    } else {
+      clearV7Activity(ch);
+      ch.clipPlayer?.setClip('sit_down');
+    }
     applySeatPosition(ch, seat, map);
   }
 
@@ -349,26 +488,56 @@ const OfficeCharacters = (() => {
     clearPath(ch);
     ch.seatTarget = seat;
     ch.sitProgress = 1;
-    ch.wx = seat.seatX;
-    ch.wy = seat.seatY;
+    ch.wx = Number.isFinite(seat.hipX) ? seat.hipX : seat.seatX;
+    ch.wy = Number.isFinite(seat.hipY) ? seat.hipY : seat.seatY;
     if (seat.floorId) ch.floorId = seat.floorId;
     syncGridFromWorld(ch, map);
     ch.dir = seat.facing || 'up';
     if (seat.kind === 'desk') {
+      clearV7Activity(ch);
+      clearV6Activity(ch);
       setAnimState(ch, STATES.WORKING);
       ch.clipPlayer?.setClip('working');
     } else {
       setAnimState(ch, STATES.SEATED_IDLE);
       ch.clipPlayer?.setClip('working');
+      ch.carryingCoffee = false;
+      if (ch.status === 'ready') {
+        if (ch.pendingV7Clip) {
+          const clip = ch.pendingV7Clip;
+          const flip = ch.pendingV7Flip;
+          ch.pendingV7Clip = null;
+          ch.pendingV7Flip = false;
+          clearV6Activity(ch);
+          startV7Clip(ch, clip, flip, false);
+        } else if (ch.pendingV6Clip) {
+          const clip = ch.pendingV6Clip;
+          ch.pendingV6Clip = null;
+          clearV7Activity(ch);
+          startV6Clip(ch, clip);
+        } else {
+          clearV7Activity(ch);
+        }
+      } else {
+        clearV7Activity(ch);
+        clearV6Activity(ch);
+      }
     }
   }
 
   function startStandingUp(ch, seat) {
     clearPath(ch);
+    clearV6Activity(ch);
     ch.seatTarget = seat;
     ch.dir = seat.facing || 'up';
     setAnimState(ch, STATES.STANDING_UP);
-    ch.clipPlayer?.setClip('stand_up');
+    if (isV7HipSeat(seat)) {
+      const tr = v7TransitionForSeat(seat, true);
+      startV7Clip(ch, tr.clip, tr.flip, true);
+    } else {
+      clearV7Activity(ch);
+      ch.clipPlayer?.setClip('stand_up');
+    }
   }
 
   /**
@@ -399,6 +568,44 @@ const OfficeCharacters = (() => {
     const nextWp = ch.waypoints[ch.waypointIndex];
     if (nextWp) ch.dir = movementDirection(nextWp.x - ch.wx, nextWp.y - ch.wy, ch.dir);
     setWalkClip(ch);
+  }
+
+  function pickMeetingSeat(map, ch) {
+    const seats = (map?.activities || []).filter((a) => a.activityType === 'meeting_sit');
+    if (!seats.length) return null;
+    const obj = seats[(ch.orderIndex || 0) % seats.length];
+    return seatDescriptorFromActivity(obj);
+  }
+
+  function routeToMeeting(ch, map) {
+    const seat = pickMeetingSeat(map, ch);
+    if (!seat) return false;
+    ch.seatTarget = seat;
+    if (ch.floorId === seat.floorId && Math.hypot(ch.wx - seat.seatX, ch.wy - seat.seatY) <= 10 && ch.sitProgress > 0.5) {
+      setAnimState(ch, STATES.SEATED_IDLE);
+      ch.dir = seat.facing;
+      return true;
+    }
+    if (ch.floorId === seat.floorId && Math.hypot(ch.wx - seat.approachX, ch.wy - seat.approachY) <= 10) {
+      startSittingDown(ch, seat, map);
+      return true;
+    }
+    const targetCell = OfficeMap.worldToCell(seat.approachX, seat.approachY, map.cell);
+    const wp = OfficeMap.findMultiFloorPath(
+      map,
+      { x: ch.wx, y: ch.wy },
+      { x: seat.approachX, y: seat.approachY },
+      ch.floorId,
+      seat.floorId,
+      null,
+      targetCell,
+    );
+    if (wp && wp.length) {
+      setWorldWaypoints(ch, wp);
+      setAnimState(ch, STATES.WALK);
+      return true;
+    }
+    return false;
   }
 
   function routeToDesk(ch, map) {
@@ -458,6 +665,7 @@ const OfficeCharacters = (() => {
       return;
     }
 
+    ch.seatTarget = deskSeat;
     setWorldWaypoints(ch, wps);
     setAnimState(ch, STATES.WALK);
     const first = ch.waypoints[0];
@@ -508,9 +716,9 @@ const OfficeCharacters = (() => {
     }
   }
 
-  function startAutonomousActivity(ch, map) {
+  function startAutonomousActivity(ch, map, explicitPlan = null) {
     if (ch.onStairs || typeof OfficeBehavior === 'undefined') return false;
-    const plan = OfficeBehavior.pickNextPlan(ch, map, list(), simTimeSec);
+    const plan = explicitPlan || OfficeBehavior.pickNextPlan(ch, map, list(), simTimeSec);
     if (!plan) return false;
 
     if (plan.kind === 'stroll') {
@@ -550,13 +758,18 @@ const OfficeCharacters = (() => {
       ch.wx = obj.approachX;
       ch.wy = obj.approachY;
       syncGridFromWorld(ch, map);
-      if (obj.canSit) {
+      const pose = pickActivityPose(ch, obj);
+      if (obj.canSit && Number.isFinite(obj.hipX) && Number.isFinite(obj.hipY)) {
         ch.sitProgress = 0;
+        if (pose?.engine === 'v7') { ch.pendingV7Clip = pose.clip; ch.pendingV7Flip = Boolean(pose.flip); ch.pendingV6Clip = null; }
+        else if (pose?.engine === 'v6') { ch.pendingV6Clip = pose.clip; ch.pendingV7Clip = null; }
         startSittingDown(ch, seatDescriptorFromActivity(obj), map);
       } else {
         ch.dir = obj.facing || ch.dir;
         setAnimState(ch, STATES.IDLE);
         setIdleClip(ch);
+        if (pose?.engine === 'v7') startV7Clip(ch, pose.clip, Boolean(pose.flip));
+        else if (pose?.engine === 'v6') startV6Clip(ch, pose.clip);
       }
       return true;
     }
@@ -571,6 +784,9 @@ const OfficeCharacters = (() => {
       { x: obj.approachCellX, y: obj.approachCellY },
     );
     if (!wps || !wps.length) {
+      if (obj.activityType === 'pet_cat' && typeof OfficePet !== 'undefined') {
+        OfficePet.releasePetting?.(ch.id);
+      }
       OfficeBehavior.release(ch.id);
       ch.idleTimer = 3 + Math.random() * 3;
       return false;
@@ -584,6 +800,73 @@ const OfficeCharacters = (() => {
     if (first) ch.dir = movementDirection(first.x - ch.wx, first.y - ch.wy, ch.dir);
     setWalkClip(ch);
     return true;
+  }
+
+  function tryChainBarCoffee(ch, map) {
+    if (!map?.activities || typeof OfficeBehavior === 'undefined') return false;
+    // Prioritaskan kursi coffee bar kosong; jika penuh, boleh membawa kopi ke sofa atau kursi rotan!
+    const freeBar = map.activities.find((a) => a.activityType === 'bar_coffee' && !OfficeBehavior.isReserved(a.id, ch.id));
+    const freeLounge = !freeBar
+      ? map.activities.find((a) => a.canSit && a.allowedActivities?.includes('bar_coffee') && !OfficeBehavior.isReserved(a.id, ch.id))
+      : null;
+    const seatObj = freeBar || freeLounge;
+    if (!seatObj) return false;
+    OfficeBehavior.markCooldown(ch.id, 'make_coffee', simTimeSec, 48);
+    OfficeBehavior.release(ch.id);
+    if (!OfficeBehavior.reserve(ch.id, seatObj.id)) return false;
+    const plan = {
+      kind: 'object',
+      activityType: 'bar_coffee',
+      object: seatObj,
+      durationSec: 28 + Math.random() * 44,
+      cooldownSec: 42,
+    };
+    clearV6Activity(ch);
+    clearV7Activity(ch);
+    ch.idlePlan = null;
+    ch.carryingCoffee = true;
+    const ok = startAutonomousActivity(ch, map, plan);
+    if (!ok) ch.carryingCoffee = false;
+    return ok;
+  }
+
+  function tickV6Clip(ch, deltaMs, dt) {
+    if (ch.status !== 'ready') return;
+    if (ch.v7Clip) {
+      ch.v7ElapsedMs = (ch.v7ElapsedMs || 0) + deltaMs;
+      if (ch.v7Clip === 'wave' && typeof OfficeSprites !== 'undefined') {
+        const dur = OfficeSprites.getV7ClipDurationMs?.('wave') || 1500;
+        if (ch.v7ElapsedMs >= dur) clearV7Activity(ch);
+      }
+      return;
+    }
+    if (!ch.v6Clip) return;
+    if (ch.v6Clip === 'pet' && typeof OfficePet !== 'undefined') {
+      const cat = OfficePet.getEntity?.();
+      if (!cat || cat.pettedBy !== ch.id) {
+        clearIdlePlan(ch, true);
+        ch.idleTimer = 3 + Math.random() * 3;
+        return;
+      }
+      ch.petHeartTimer = (ch.petHeartTimer || 0) + dt;
+      if (ch.petHeartTimer >= 2.2) {
+        ch.petHeartTimer = 0;
+        OfficePet.triggerHeart?.();
+      }
+    }
+    if (ch.v6HoldMs > 0) {
+      ch.v6HoldMs = Math.max(0, ch.v6HoldMs - deltaMs);
+      return;
+    }
+    ch.v6ElapsedMs = (ch.v6ElapsedMs || 0) + deltaMs;
+    if (typeof OfficeSprites === 'undefined') return;
+    const dur = OfficeSprites.getV6ClipDurationMs?.(ch.v6Clip) || 0;
+    if (ch.v6Clip === 'yawn' && dur > 0 && ch.v6ElapsedMs >= dur) {
+      startV6Clip(ch, 'relax');
+    } else if ((ch.v6Clip === 'coffee' || ch.v6Clip === 'read') && dur > 0 && ch.v6ElapsedMs >= dur) {
+      ch.v6ElapsedMs = ch.v6ElapsedMs % dur;
+      ch.v6HoldMs = 550 + Math.random() * 1400;
+    }
   }
 
   /**
@@ -631,7 +914,7 @@ const OfficeCharacters = (() => {
       let ch = entities.get(acc.id);
 
       if (!ch) {
-        const deskIndex = assignDeskIndex(map, index);
+        const deskIndex = assignDeskIndex(map, index, acc);
         const desk = getDesk(map, deskIndex);
         const spriteId = getSpriteId(acc);
         let spawnWorld;
@@ -661,6 +944,10 @@ const OfficeCharacters = (() => {
           initialFloor = spot.floorId || 'floor-1';
         }
 
+        if (typeof OfficeSprites !== 'undefined') {
+          OfficeSprites.ensureV6Atlas?.(spriteId);
+          OfficeSprites.ensureV7Pages?.(spriteId);
+        }
         ch = {
           id: acc.id,
           alias: acc.alias,
@@ -687,6 +974,20 @@ const OfficeCharacters = (() => {
           seatTarget,
           idlePlan: null,
           activityTimer: 0,
+          v6Clip: null,
+          pendingV6Clip: null,
+          v6ElapsedMs: 0,
+          v6HoldMs: 0,
+          v6FlipX: false,
+          v7Clip: null,
+          pendingV7Clip: null,
+          pendingV7Flip: false,
+          v7ElapsedMs: 0,
+          v7Flip: false,
+          carryingCoffee: false,
+          waveCooldown: 0,
+          lastActivityType: null,
+          petHeartTimer: 0,
           clipPlayer: OfficeSprites.createClipPlayer(spriteId, initialClip),
           waypoints: [],
           waypointIndex: 0,
@@ -704,6 +1005,21 @@ const OfficeCharacters = (() => {
         ch.orderIndex = index;
         ch.activeTask = (acc.logged_in ? glanceMap[acc.id]?.activeTask : null) || null;
         ch.approvalCount = (acc.logged_in ? glanceMap[acc.id]?.approvals?.length : 0) || 0;
+        const wasDiscussing = Boolean(ch.groupDiscussing);
+        ch.groupDiscussing = Boolean(acc.logged_in && glanceMap[acc.id]?.groupDiscussing);
+        ch.groupName = (acc.logged_in && glanceMap[acc.id]?.groupName) || null;
+        if (ch.groupDiscussing && !wasDiscussing && !ch.onStairs) {
+          clearIdlePlan(ch, false);
+          routeToMeeting(ch, map);
+        } else if (!ch.groupDiscussing && wasDiscussing && !ch.onStairs && (status === 'working' || status === 'approval')) {
+          routeToDesk(ch, map);
+        }
+        if (typeof AgentProfiles !== 'undefined') {
+          const pref = AgentProfiles.behaviorProfile(acc.id);
+          if (Number.isInteger(pref.deskIndex) && pref.deskIndex !== ch.deskIndex && map.desks.some((d) => d.index === pref.deskIndex)) {
+            ch.deskIndex = pref.deskIndex;
+          }
+        }
         if (acc.character?.sprite_id) {
           const nextSprite = OfficeSprites.normalizeSpriteId(acc.character.sprite_id, acc.id);
           if (nextSprite !== ch.spriteId) {
@@ -712,18 +1028,36 @@ const OfficeCharacters = (() => {
           }
         }
         if (ch.status !== status) {
-          onStatusChange(ch, status, map);
+          if (ch.groupDiscussing && status === 'working') {
+            ch.prevStatus = ch.status;
+            ch.status = status;
+          } else {
+            onStatusChange(ch, status, map);
+          }
         }
       }
     });
+    if (typeof OfficeSprites !== 'undefined') {
+      const activeSprites = [...entities.values()].map((c) => c.spriteId);
+      OfficeSprites.pruneV6Atlases?.(activeSprites);
+      OfficeSprites.pruneV7Pages?.(activeSprites);
+    }
   }
 
   function onStatusChange(ch, nextStatus, map) {
     ch.prevStatus = ch.status;
     ch.status = nextStatus;
 
+    if (nextStatus === 'working' || nextStatus === 'approval' || nextStatus === 'offline') {
+      clearV6Activity(ch);
+      clearV7Activity(ch);
+      ch.carryingCoffee = false;
+    }
+
     if (nextStatus === 'completed') {
       spawnCelebrationBurst(ch);
+      // Tetap di meja beberapa saat setelah bekerja selesai sebelum kembali santai.
+      ch.idleTimer = 6 + Math.random() * 5;
     }
 
     // Perubahan status cepat saat berada di tangga: selesaikan jalur tangga aman sampai landing dulu!
@@ -786,11 +1120,13 @@ const OfficeCharacters = (() => {
   function completeStandingUp(ch, map) {
     const finishedSeat = ch.seatTarget;
     if (finishedSeat) {
-      ch.wx = finishedSeat.approachX;
-      ch.wy = finishedSeat.approachY;
+      ch.wx = finishedSeat.exitX ?? finishedSeat.approachX;
+      ch.wy = finishedSeat.exitY ?? finishedSeat.approachY;
       if (finishedSeat.floorId) ch.floorId = finishedSeat.floorId;
       syncGridFromWorld(ch, map);
     }
+    clearV7Activity(ch);
+    clearV6Activity(ch);
     ch.sitProgress = 0;
     ch.seatTarget = null;
     ch.dir = 'down';
@@ -920,32 +1256,52 @@ const OfficeCharacters = (() => {
         if (p.kind === 'sparkle') p.vy += 38 * dt;
       }
 
-      // 2. Transisi Sitting Down (mainkan sit_down sekali + perpindahan approach -> seat)
+      // 2. Transisi Sitting Down (V7 sitBack/sitSide/sitFront atau V4 sit_down + interpolasi approach -> hip)
       if (ch.animState === STATES.SITTING_DOWN) {
         const seat = ch.seatTarget || deskSeat;
-        const sitDuration = OfficeSprites.getClipDurationSec(ch.spriteId, 'sit_down');
         ch.dir = seat.facing || 'up';
-        ch.clipPlayer?.setClip('sit_down');
-        const clipState = ch.clipPlayer?.tick(deltaMs);
-        ch.sitProgress = Math.min(1, ch.sitProgress + dt / sitDuration);
-        applySeatPosition(ch, seat, map);
-        if (ch.sitProgress >= 1 && (!clipState || clipState.done)) {
-          finishSittingDown(ch, seat, map);
+        if (isV7HipSeat(seat) && ch.v7Clip) {
+          const sitDuration = (typeof OfficeSprites !== 'undefined' ? OfficeSprites.getV7ClipDurationMs?.(ch.v7Clip) : 750) / 1000;
+          ch.v7ElapsedMs = (ch.v7ElapsedMs || 0) + deltaMs;
+          ch.sitProgress = Math.min(1, ch.sitProgress + dt / Math.max(0.2, sitDuration));
+          applySeatPosition(ch, seat, map);
+          if (ch.sitProgress >= 1 && ch.v7ElapsedMs >= sitDuration * 1000 - 10) {
+            finishSittingDown(ch, seat, map);
+          }
+        } else {
+          const sitDuration = OfficeSprites.getClipDurationSec(ch.spriteId, 'sit_down');
+          ch.clipPlayer?.setClip('sit_down');
+          const clipState = ch.clipPlayer?.tick(deltaMs);
+          ch.sitProgress = Math.min(1, ch.sitProgress + dt / sitDuration);
+          applySeatPosition(ch, seat, map);
+          if (ch.sitProgress >= 1 && (!clipState || clipState.done)) {
+            finishSittingDown(ch, seat, map);
+          }
         }
         continue;
       }
 
-      // 3. Transisi Standing Up (mainkan stand_up sekali + perpindahan seat -> approach)
+      // 3. Transisi Standing Up (V7 standBack/standSide/standFront atau V4 stand_up + interpolasi hip -> exit)
       if (ch.animState === STATES.STANDING_UP) {
         const seat = ch.seatTarget || deskSeat;
-        const standDuration = OfficeSprites.getClipDurationSec(ch.spriteId, 'stand_up');
         ch.dir = seat.facing || 'up';
-        ch.clipPlayer?.setClip('stand_up');
-        const clipState = ch.clipPlayer?.tick(deltaMs);
-        ch.sitProgress = Math.max(0, ch.sitProgress - dt / standDuration);
-        applySeatPosition(ch, seat, map);
-        if (ch.sitProgress <= 0 && (!clipState || clipState.done)) {
-          completeStandingUp(ch, map);
+        if (isV7HipSeat(seat) && ch.v7Clip) {
+          const standDuration = (typeof OfficeSprites !== 'undefined' ? OfficeSprites.getV7ClipDurationMs?.(ch.v7Clip) : 750) / 1000;
+          ch.v7ElapsedMs = (ch.v7ElapsedMs || 0) + deltaMs;
+          ch.sitProgress = Math.max(0, ch.sitProgress - dt / Math.max(0.2, standDuration));
+          applySeatPosition(ch, seat, map);
+          if (ch.sitProgress <= 0 && ch.v7ElapsedMs >= standDuration * 1000 - 10) {
+            completeStandingUp(ch, map);
+          }
+        } else {
+          const standDuration = OfficeSprites.getClipDurationSec(ch.spriteId, 'stand_up');
+          ch.clipPlayer?.setClip('stand_up');
+          const clipState = ch.clipPlayer?.tick(deltaMs);
+          ch.sitProgress = Math.max(0, ch.sitProgress - dt / standDuration);
+          applySeatPosition(ch, seat, map);
+          if (ch.sitProgress <= 0 && (!clipState || clipState.done)) {
+            completeStandingUp(ch, map);
+          }
         }
         continue;
       }
@@ -967,19 +1323,22 @@ const OfficeCharacters = (() => {
         continue;
       }
 
-      // 5. Duduk santai mandiri (kursi bar / kursi meeting selatan)
+      // 5. Duduk santai mandiri (bean bag TV, sofa, armchair, kursi rotan, bar stool, kursi meeting)
       if (ch.animState === STATES.SEATED_IDLE) {
         const seat = ch.seatTarget;
         if (!seat || ch.status !== 'ready') {
+          clearV6Activity(ch);
+          clearV7Activity(ch);
           startStandingUp(ch, seat || deskSeat);
           continue;
         }
         ch.dir = seat.facing || 'up';
         ch.sitProgress = 1;
-        ch.wx = seat.seatX;
-        ch.wy = seat.seatY;
+        ch.wx = Number.isFinite(seat.hipX) ? seat.hipX : seat.seatX;
+        ch.wy = Number.isFinite(seat.hipY) ? seat.hipY : seat.seatY;
         ch.floorId = seat.floorId || ch.floorId;
         syncGridFromWorld(ch, map);
+        tickV6Clip(ch, deltaMs, dt);
         ch.activityTimer -= dt;
         if (ch.activityTimer <= 0) {
           clearIdlePlan(ch, true);
@@ -1027,7 +1386,10 @@ const OfficeCharacters = (() => {
 
         if (step.arrived) {
           clearPath(ch);
-          if (ch.status === 'working' || ch.status === 'approval') {
+          if (ch.v7Clip === 'carryCup') clearV7Activity(ch);
+          if (ch.groupDiscussing && ch.seatTarget?.kind === 'activity') {
+            startSittingDown(ch, ch.seatTarget, map);
+          } else if (ch.status === 'working' || ch.status === 'approval') {
             if (ch.floorId === deskSeat.floorId && Math.hypot(ch.wx - deskSeat.approachX, ch.wy - deskSeat.approachY) <= 10) {
               startSittingDown(ch, deskSeat, map);
             } else {
@@ -1038,13 +1400,22 @@ const OfficeCharacters = (() => {
             setIdleClip(ch);
           } else if (ch.status === 'ready' && ch.idlePlan?.object) {
             const obj = ch.idlePlan.object;
-            if (obj.canSit) {
+            ch.activityStartedAtMs = Date.now();
+            if (typeof AgentStatus !== 'undefined') {
+              AgentStatus.logOfficeSim(ch.id, ch.alias, obj.label || 'Aktivitas kantor', obj.zoneLabel || '');
+            }
+            const pose = pickActivityPose(ch, obj);
+            if (obj.canSit && Number.isFinite(obj.hipX) && Number.isFinite(obj.hipY)) {
               ch.sitProgress = 0;
+              if (pose?.engine === 'v7') { ch.pendingV7Clip = pose.clip; ch.pendingV7Flip = Boolean(pose.flip); ch.pendingV6Clip = null; }
+              else if (pose?.engine === 'v6') { ch.pendingV6Clip = pose.clip; ch.pendingV7Clip = null; }
               startSittingDown(ch, seatDescriptorFromActivity(obj), map);
             } else {
               ch.dir = obj.facing || ch.dir;
               setAnimState(ch, STATES.IDLE);
               setIdleClip(ch);
+              if (pose?.engine === 'v7') startV7Clip(ch, pose.clip, Boolean(pose.flip));
+              else if (pose?.engine === 'v6') startV6Clip(ch, pose.clip);
             }
           } else {
             setAnimState(ch, STATES.IDLE);
@@ -1052,14 +1423,44 @@ const OfficeCharacters = (() => {
           }
         } else if (moved) {
           setAnimState(ch, STATES.WALK);
-          setWalkClip(ch);
-          // Skala ritme animasi kaki sedikit lebih tenang saat melangkah di anak tangga.
-          ch.clipPlayer?.tick(deltaMs * walkRate * (ch.onStairs ? 0.85 : 1));
+          // Pakai V7 carryCup saat membawa kopi secara horizontal, beralih ke V4 untuk arah vertikal/tangga.
+          if (ch.carryingCoffee && !ch.onStairs && (ch.dir === 'left' || ch.dir === 'right')) {
+            startV7Clip(ch, 'carryCup', ch.dir === 'left');
+            ch.v7ElapsedMs = (ch.v7ElapsedMs || 0) + deltaMs * walkRate;
+          } else {
+            if (ch.v7Clip === 'carryCup') clearV7Activity(ch);
+            setWalkClip(ch);
+            // Skala ritme animasi kaki sedikit lebih tenang saat melangkah di anak tangga.
+            ch.clipPlayer?.tick(deltaMs * walkRate * (ch.onStairs ? 0.85 : 1));
+          }
+          // Sesekali lambaikan tangan (V7 wave) saat berpapasan santai di lantai yang sama
+          ch.waveCooldown = Math.max(0, (ch.waveCooldown || 0) - dt);
+          if (ch.status === 'ready' && !ch.onStairs && !ch.carryingCoffee && ch.waveCooldown <= 0 && !ch.v7Clip) {
+            for (const other of entities.values()) {
+              if (other.id === ch.id || other.status !== 'ready' || other.onStairs || other.floorId !== ch.floorId) continue;
+              if (other.animState === STATES.WALK && (other.waveCooldown || 0) <= 0 && Math.hypot(other.wx - ch.wx, other.wy - ch.wy) < 48) {
+                if (Math.random() < 0.08) {
+                  ch.waveCooldown = 45;
+                  other.waveCooldown = 45;
+                  startV7Clip(ch, 'wave', other.wx < ch.wx, true);
+                  break;
+                }
+              }
+            }
+          }
         }
         continue;
       }
 
       // 7. Diam / menjalankan durasi aktivitas sesuai status aktual
+      if (ch.groupDiscussing) {
+        ch.retryDeskTimer = (ch.retryDeskTimer || 0) - dt;
+        if (ch.retryDeskTimer <= 0 && ch.animState !== STATES.SEATED_IDLE && ch.animState !== STATES.SITTING_DOWN && ch.animState !== STATES.WALK) {
+          ch.retryDeskTimer = 2.0;
+          routeToMeeting(ch, map);
+        }
+        continue;
+      }
       if (ch.status === 'working' || ch.status === 'approval') {
         ch.retryDeskTimer = (ch.retryDeskTimer || 0) - dt;
         if (ch.retryDeskTimer <= 0 && ch.animState !== STATES.WORKING && ch.animState !== STATES.SITTING_DOWN && ch.animState !== STATES.STANDING_UP) {
@@ -1112,12 +1513,16 @@ const OfficeCharacters = (() => {
       } else {
         setAnimState(ch, STATES.IDLE);
         setIdleClip(ch);
+        tickV6Clip(ch, deltaMs, dt);
 
         if (!autonomousEnabled) continue;
 
         if (ch.idlePlan) {
           ch.activityTimer -= dt;
           if (ch.activityTimer <= 0) {
+            if (ch.idlePlan.activityType === 'make_coffee' && tryChainBarCoffee(ch, map)) {
+              continue;
+            }
             clearIdlePlan(ch, true);
             ch.idleTimer = 3.5 + Math.random() * 4.5;
           }

@@ -35,6 +35,7 @@ async function refreshUnread() {
     }
     if (JSON.stringify(unreadAccounts) !== JSON.stringify(next)) {
       unreadAccounts = next;
+      if (typeof AgentStatus !== 'undefined') AgentStatus.ingestSnapshot(state.accounts, glance, unreadAccounts, busy, waitingLogin);
       renderAccounts();
     }
   } catch {
@@ -278,6 +279,8 @@ function syncGlanceFromChat(id, chat) {
   const nextMap = { ...glance, [id]: nextEntry };
   if (JSON.stringify(nextMap) !== JSON.stringify(glance)) {
     glance = nextMap;
+    if (typeof AgentStatus !== 'undefined') AgentStatus.ingestSnapshot(state.accounts, glance, unreadAccounts, busy, waitingLogin);
+    if (typeof WorkspaceTasks !== 'undefined') WorkspaceTasks.syncLiveApprovals(glance);
     renderBoard();
     window.syncOffice?.();
   }
@@ -294,13 +297,17 @@ async function loadGlance() {
   try {
     const raw = await api('GET', '/glance');
     const next = mergeGlanceSnapshot(raw);
-    if (JSON.stringify(next) !== JSON.stringify(glance)) {
-      glance = next;
+    const changed = JSON.stringify(next) !== JSON.stringify(glance);
+    glance = next;
+    if (typeof AgentStatus !== 'undefined') AgentStatus.ingestSnapshot(state.accounts, glance, unreadAccounts, busy, waitingLogin);
+    if (typeof WorkspaceTasks !== 'undefined') WorkspaceTasks.syncLiveApprovals(glance);
+    if (changed) {
       renderBoard();
       window.syncOffice?.();
     }
   } catch {
     // Jangan ubah status bekerja menjadi idle saat polling gagal atau terlambat.
+    if (typeof AgentStatus !== 'undefined') AgentStatus.markPollError();
   } finally {
     glanceInFlight = false;
     if (glanceNeedsFollowup) {
@@ -323,27 +330,38 @@ function stationStatus(a, remaining, seen) {
     : remaining && remaining.left <= 0 ? ['rest', 'Kuota habis'] : ['ready', 'Siap'];
 }
 
-/** Kartu memakai ringkasan Muse yang sedang terbuka dan kuota terakhir yang tersedia. */
+/** Kartu memakai ringkasan Muse yang sedang terbuka, role personalisasi, dan kuota terakhir. */
 function station(a, index, f, seen, [tone, label]) {
   const request = seen?.approvals?.[0];
   const open = () => { select(a.id, false); go('chat'); };
   const portrait = face(a, f, 'button', { type: 'button', ariaLabel: `Buka Muse ${a.alias}`, onclick: open });
-  const says = request?.title || seen?.last;
+  const role = typeof AgentProfiles !== 'undefined' ? AgentProfiles.roleLabel(a) : '';
+  const live = typeof AgentStatus !== 'undefined' ? AgentStatus.getStatus(a.id) : null;
+  const says = request?.title || seen?.activeTask || seen?.last;
   const writing = seen?.working && !request;
   const fresh = says && spoken[a.id] !== undefined && spoken[a.id] !== says;
   if (says) spoken[a.id] = says;
+  const quotaPct = f ? Math.max(0, Math.min(100, f.left)) : null;
+  const resetText = a.quota?.reset_text || '';
+  const lastAct = live?.lastActivityMs ? ago(live.lastActivityMs) : (a.quota?.updated_at_ms ? ago(a.quota.updated_at_ms) : '');
   const card = h('li', { className: `station ${tone}` },
     h('div', { className: 'station-head' }, portrait,
       h('div', { className: 'station-who' },
-        h('h3', { textContent: a.alias, title: a.alias }),
-        h('span', { className: 'station-state', textContent: label })),
+        h('div', { className: 'station-title-row' },
+          h('h3', { textContent: a.alias, title: a.alias }),
+          role && role !== 'Agen Muse' ? h('span', { className: 'station-role', textContent: role }) : null,
+        ),
+        h('span', { className: 'station-state', textContent: `${live?.stale ? 'Memperbarui · ' : ''}${label}${lastAct ? ` · ${lastAct}` : ''}` })),
       h('div', { className: 'station-quota' },
         h('strong', { textContent: f ? f.left + '%' : '—' }),
-        h('span', { textContent: f?.extra ? 'kuota tambahan' : f ? 'sisa kuota' : 'kuota belum terbaca' })),
+        h('span', { textContent: resetText || (f?.extra ? 'kuota tambahan' : f ? 'sisa kuota' : 'belum terbaca') })),
+      h('button', { className: 'bare', ariaLabel: 'Personalisasi ' + a.alias, title: 'Personalisasi agen', onclick: () => AgentProfiles?.openModal?.(a.id) }, icon('palette')),
       h('button', { className: 'bare', ariaLabel: 'Atur akun ' + a.alias, title: 'Atur akun', onclick: () => editAccount(a) }, icon('more'))),
+    h('div', { className: 'quota-bar station-quota-bar', role: 'progressbar', ariaValueNow: String(quotaPct ?? 0), ariaValueMin: '0', ariaValueMax: '100' },
+      h('span', { className: quotaPct !== null && quotaPct <= 20 ? 'low' : '', style: `width:${quotaPct ?? 0}%` })),
     h('div', { className: 'bubble' + (fresh ? ' fresh' : '') },
-      h('div', { className: 'preview-label' }, icon(request ? 'shield' : 'chat'),
-        request ? 'Permintaan persetujuan' : 'Percakapan terakhir', writing ? dots() : null),
+      h('div', { className: 'preview-label' }, icon(request ? 'shield' : writing ? 'activity' : 'chat'),
+        request ? 'Permintaan persetujuan' : writing ? 'Tugas aktif' : 'Percakapan terakhir', writing ? dots() : null),
       h('p', { textContent: says || (writing ? 'Muse sedang menyiapkan balasan.' : 'Belum ada percakapan yang terbaca.'), title: says || '' })),
     h('div', { className: 'station-footer' }, networkChip(a),
       h('div', { className: 'station-actions' },
@@ -355,6 +373,13 @@ function station(a, index, f, seen, [tone, label]) {
             loadGlance();
           }),
         })) : writing ? [h('button', { textContent: 'Hentikan', onclick: guard(() => stopReply(a.id)) })] : []),
+        a.logged_in ? h('button', {
+          type: 'button',
+          className: 'bare',
+          title: `Beri tugas ke ${a.alias}`,
+          ariaLabel: `Beri tugas ke ${a.alias}`,
+          onclick: () => { go('beranda'); CommandBar?.targetAgent?.(a.id); },
+        }, icon('send')) : null,
         state.local && a.logged_in ? h('button', {
           className: 'bare', ariaLabel: `Jendela kecil ${a.alias}`, title: 'Jendela kecil', onclick: guard(() => api('POST', `/accounts/${a.id}/pip`)),
         }, icon('pip')) : null,
@@ -393,12 +418,27 @@ function renderBoard() {
   $('board-refresh').classList.toggle('spinning', busy.size > 0);
   const term = $('board-search').value.trim().toLocaleLowerCase('id');
   const filter = $('board-filter').value;
-  const sortBoard = $('board-sort').ariaPressed === 'true';
+  const sortMode = $('board-sort-mode')?.value || ($('board-sort').ariaPressed === 'true' ? 'quota' : 'default');
   const visible = cards.filter(({ a, status }) => {
     const matches = filter === 'all' || filter === status[0] || (filter === 'ready' && status[0] === 'unread' && (fuel(a.quota)?.left ?? 1) > 0);
-    return matches && [a.alias, ...a.tags].some((text) => text.toLocaleLowerCase('id').includes(term));
+    const prof = typeof AgentProfiles !== 'undefined' ? AgentProfiles.get(a) : null;
+    const role = typeof AgentProfiles !== 'undefined' ? AgentProfiles.roleLabel(a) : '';
+    const haystack = [a.alias, role, ...(a.tags || []), ...(prof?.skills || [])];
+    return matches && haystack.some((text) => String(text).toLocaleLowerCase('id').includes(term));
   });
-  if (sortBoard) visible.sort((a, b) => (b.f?.left ?? -1) - (a.f?.left ?? -1));
+  if (sortMode === 'quota') {
+    visible.sort((a, b) => (b.f?.left ?? -1) - (a.f?.left ?? -1));
+  } else if (sortMode === 'activity') {
+    visible.sort((a, b) => {
+      const la = (typeof AgentStatus !== 'undefined' ? AgentStatus.getStatus(a.a.id).lastActivityMs : 0) || a.a.quota?.updated_at_ms || 0;
+      const lb = (typeof AgentStatus !== 'undefined' ? AgentStatus.getStatus(b.a.id).lastActivityMs : 0) || b.a.quota?.updated_at_ms || 0;
+      return lb - la;
+    });
+  }
+  const boardView = localStorage.getItem('mw_board_view') === 'list' ? 'list' : 'grid';
+  $('stations').classList.toggle('list-view', boardView === 'list');
+  if ($('board-view-grid')) $('board-view-grid').ariaPressed = String(boardView === 'grid');
+  if ($('board-view-list')) $('board-view-list').ariaPressed = String(boardView === 'list');
   $('board-empty').hidden = visible.length > 0;
   $('board-empty').textContent = all.length ? 'Tidak ada akun yang cocok dengan pencarian atau filter.' : 'Belum ada akun Muse.';
   for (const id of stations.keys()) {
@@ -406,7 +446,9 @@ function renderBoard() {
   }
   // Kartu yang isinya sama tidak dibuat ulang, supaya fokus dan geraknya tidak terputus.
   const next = visible.map(({ a, f, seen, status }, i) => {
-    const key = JSON.stringify([a, i, unreadAccounts[a.id]?.count, glance[a.id], busy.has(a.id), waitingLogin.has(a.id), networkName(a), state.local]);
+    const roleKey = typeof AgentProfiles !== 'undefined' ? AgentProfiles.roleLabel(a) : '';
+    const actKey = typeof AgentStatus !== 'undefined' ? AgentStatus.getStatus(a.id).lastActivityMs : 0;
+    const key = JSON.stringify([a, i, unreadAccounts[a.id]?.count, glance[a.id], busy.has(a.id), waitingLogin.has(a.id), networkName(a), state.local, roleKey, actKey]);
     const old = stations.get(a.id);
     if (old?.key === key) return old.el;
     const el = station(a, i, f, seen, status);
@@ -429,8 +471,21 @@ $('board-filter').onchange = renderBoard;
 $('board-sort').onclick = () => {
   const button = $('board-sort');
   button.ariaPressed = String(button.ariaPressed !== 'true');
+  if ($('board-sort-mode')) $('board-sort-mode').value = button.ariaPressed === 'true' ? 'quota' : 'default';
   renderBoard();
 };
+$('board-sort-mode')?.addEventListener('change', () => {
+  $('board-sort').ariaPressed = String($('board-sort-mode').value === 'quota');
+  renderBoard();
+});
+$('board-view-grid')?.addEventListener('click', () => {
+  localStorage.setItem('mw_board_view', 'grid');
+  renderBoard();
+});
+$('board-view-list')?.addEventListener('click', () => {
+  localStorage.setItem('mw_board_view', 'list');
+  renderBoard();
+});
 
 function renderAccounts() {
   renderBoard();
@@ -600,6 +655,7 @@ function editAccount(a) {
       ...tags.nodes,
       ...(picker ? [h('div', { className: 'char-group-label', textContent: 'Karakter Virtual AI Office' }), picker.node] : []),
       h('div', { className: 'row' },
+        h('button', { type: 'button', textContent: 'Personalisasi agen', onclick: () => { $('dialog').close(); AgentProfiles?.openModal?.(a.id); } }),
         h('button', { type: 'button', textContent: 'Perbarui kuota', onclick: close(() => refresh(a.id)) }),
         h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
         state.local ? h('button', { type: 'button', textContent: 'Buka undangan Muse', onclick: close(() => openMuseInvite(a)) }) : null,

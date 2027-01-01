@@ -1,0 +1,179 @@
+{
+  "version": 5,
+  "agents": {
+    "cell": [
+      96,
+      144
+    ],
+    "columns": 4,
+    "anchor": [
+      48,
+      138
+    ],
+    "files": {
+      "agent-01-kai": "assets/agent-01-kai.png",
+      "agent-02-maya": "assets/agent-02-maya.png",
+      "agent-03-raka": "assets/agent-03-raka.png",
+      "agent-04-mira": "assets/agent-04-mira.png",
+      "agent-05-nina": "assets/agent-05-nina.png",
+      "agent-06-arman": "assets/agent-06-arman.png",
+      "agent-07-luna": "assets/agent-07-luna.png",
+      "agent-08-sami": "assets/agent-08-sami.png"
+    },
+    "clips": {
+      "coffee": {
+        "frames": [
+          0,
+          1
+        ],
+        "durationsMs": [
+          2400,
+          850
+        ],
+        "loop": true
+      },
+      "read": {
+        "frames": [
+          2,
+          3
+        ],
+        "durationsMs": [
+          2600,
+          550
+        ],
+        "loop": true
+      },
+      "phone": {
+        "frames": [
+          4,
+          5
+        ],
+        "durationsMs": [
+          950,
+          600
+        ],
+        "loop": true
+      },
+      "relax": {
+        "frames": [
+          6
+        ],
+        "durationsMs": [
+          1500
+        ],
+        "loop": true
+      },
+      "yawn": {
+        "frames": [
+          6,
+          7,
+          6
+        ],
+        "durationsMs": [
+          380,
+          1150,
+          460
+        ],
+        "loop": false
+      },
+      "game": {
+        "frames": [
+          8,
+          9
+        ],
+        "durationsMs": [
+          620,
+          520
+        ],
+        "loop": true
+      },
+      "pet": {
+        "frames": [
+          10,
+          11
+        ],
+        "durationsMs": [
+          620,
+          660
+        ],
+        "loop": true
+      }
+    }
+  },
+  "cat": {
+    "cell": [
+      64,
+      64
+    ],
+    "columns": 4,
+    "anchor": [
+      32,
+      59
+    ],
+    "files": {
+      "cat": "assets/cat.png"
+    },
+    "clips": {
+      "walk": {
+        "frames": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "durationsMs": [
+          130,
+          130,
+          130,
+          130
+        ],
+        "loop": true
+      },
+      "sit": {
+        "frames": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "durationsMs": [
+          650,
+          350,
+          350,
+          650
+        ],
+        "loop": true
+      },
+      "sleep": {
+        "frames": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "durationsMs": [
+          850,
+          850,
+          850,
+          850
+        ],
+        "loop": true
+      },
+      "play": {
+        "frames": [
+          12,
+          13,
+          14,
+          15
+        ],
+        "durationsMs": [
+          500,
+          230,
+          210,
+          330
+        ],
+        "loop": true
+      }
+    }
+  }
+}

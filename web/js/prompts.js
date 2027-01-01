@@ -123,5 +123,4 @@ function slashMenu(box, form, skillSelect, people) {
   }, true);
 }
 slashMenu($('text'), $('composer'), $('skill'));
-slashMenu($('group-text'), $('group-composer'), $('group-skill'), () => (networkTab || ['network', 'hybrid'].includes(group()?.mode) ? [] : group()?.members ?? []).filter((id) => !groupTo.includes(id))
-  .map((id) => ({ name: alias(id), pick: () => setGroupTo([...groupTo, id]) })));
+slashMenu($('group-text'), $('group-composer'), $('group-skill'));

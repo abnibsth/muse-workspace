@@ -17,6 +17,13 @@ const VirtualOffice = (() => {
   let lastDetailActivityText = '';
   let officeAnimEnabled = localStorage.getItem(ANIM_KEY) !== 'off';
   let autonomousEnabled = OfficeEnvironment.prefs.autonomous;
+  let zenMode = false;
+  let zenSavedState = null;
+  let zenHideTimer = 0;
+  let debugSeating = false;
+  let debugSelectedId = null;
+  let debugDrag = null; // { act, kind: 'hip' | 'approach' }
+  let debugCycleIndex = 0;
 
   let dragging = false;
   let moved = false;
@@ -58,6 +65,7 @@ const VirtualOffice = (() => {
     renderRoster();
     renderDetailPanel();
     renderApprovalPopover();
+    if (typeof CommandBar !== 'undefined') CommandBar.renderTargetBar();
     if (isOfficeVisible()) startLoop();
     else renderOnce(0);
   }
@@ -140,6 +148,10 @@ const VirtualOffice = (() => {
           approvals: (glance[accountId].approvals || []).filter((r) => r.id !== request.id),
         };
       }
+      if (typeof AgentStatus !== 'undefined') {
+        const denied = classifyApprovalButton(label, 0) === 'deny-btn';
+        AgentStatus.markApprovalDecision(accountId, acc.alias, label, request.title, !denied);
+      }
       toast(`"${label}" dikirim ke ${acc.alias}.`);
       loadGlance();
     } catch (err) {
@@ -205,7 +217,7 @@ const VirtualOffice = (() => {
         left = anchor.x - popW - 28;
       }
       left = Math.max(pad, Math.min(stageRect.width - popW - pad, left));
-      top = Math.max(66, Math.min(stageRect.height - popH - 64, anchor.y - 24));
+      top = Math.max(66, Math.min(stageRect.height - popH - 124, anchor.y - 24));
     } else {
       left = Math.max(pad, stageRect.width - popW - pad);
       top = 66;
@@ -317,7 +329,11 @@ const VirtualOffice = (() => {
       ...(pager ? [pager] : []),
       h('div', { className: 'approval-pop-body' },
         h('strong', { textContent: req.title }),
-        req.detail ? h('p', { textContent: req.detail }) : null,
+        h('div', { className: 'approval-pop-facts' },
+          h('span', { textContent: `Akun: ${acc.alias}` }),
+          h('span', { textContent: `Target: ${req.source === 'inline' ? 'Tindakan langsung Muse' : 'Tinjauan latar Muse'}` }),
+        ),
+        req.detail ? h('p', { textContent: req.detail }) : h('p', { className: 'meta', textContent: 'Periksa konteks tindakan ini sebelum memberikan persetujuan. Persetujuan hanya berlaku untuk permintaan yang dipilih.' }),
       ),
       actionRow,
       h('div', { className: 'approval-pop-footer' },
@@ -365,6 +381,13 @@ const VirtualOffice = (() => {
     const approvalWrap = $('office-stat-approval-wrap');
     approvalWrap.classList.toggle('has-items', approvalTotal > 0);
     approvalWrap.disabled = approvalTotal === 0;
+    const zenAppBtn = $('office-zen-approval');
+    if (zenAppBtn) {
+      zenAppBtn.hidden = approvalTotal === 0;
+      const lbl = $('office-zen-approval-label');
+      if (lbl) lbl.textContent = approvalTotal > 1 ? `${approvalTotal} Persetujuan` : 'Persetujuan';
+      if (zenMode && approvalTotal > 0) revealZenControls(false);
+    }
     $('office-empty').hidden = total > 0;
 
     const refreshBtn = $('office-refresh');
@@ -379,7 +402,7 @@ const VirtualOffice = (() => {
     if (!renderer) return;
     const zoom = Math.round(renderer.getZoom() / renderer.getFitZoom() * 100);
     const tracking = Boolean(renderer.following());
-    const signature = [zoom, tracking, !!selectedId, autonomousEnabled, officeAnimEnabled, motionAllowed(), (expanded || document.fullscreenElement === stageEl)].join(':');
+    const signature = [zoom, tracking, !!selectedId, autonomousEnabled, officeAnimEnabled, motionAllowed(), (expanded || document.fullscreenElement === stageEl), zenMode].join(':');
     if (lastControls === signature) return;
     lastControls = signature;
     const follow = $('office-follow');
@@ -405,11 +428,203 @@ const VirtualOffice = (() => {
       autoCheck.checked = autonomousEnabled;
     }
 
+    const zenBtn = $('office-zen');
+    if (zenBtn) {
+      zenBtn.ariaPressed = String(zenMode);
+      zenBtn.title = zenMode ? 'Keluar Zen Mode (Esc)' : 'Zen Mode (Z)';
+      zenBtn.ariaLabel = zenBtn.title;
+    }
+
     const fsBtn = $('office-fullscreen');
     const inFs = (expanded || document.fullscreenElement === stageEl);
     fsBtn.ariaPressed = String(inFs);
     fsBtn.title = inFs ? 'Keluar layar penuh' : 'Layar penuh';
     fsBtn.ariaLabel = fsBtn.title;
+  }
+
+  function revealZenControls(autoHide = true) {
+    const bar = $('office-zen-exit');
+    if (!bar || !zenMode) return;
+    bar.hidden = false;
+    bar.classList.add('visible');
+    clearTimeout(zenHideTimer);
+    const hasApproval = getPendingApprovalAccounts().length > 0;
+    if (autoHide && !hasApproval) {
+      zenHideTimer = setTimeout(() => {
+        if (zenMode && getPendingApprovalAccounts().length === 0) {
+          bar.classList.remove('visible');
+        }
+      }, 2400);
+    }
+  }
+
+  function enterZenMode() {
+    if (zenMode || !stageEl || !renderer || !map) return;
+    const actPanel = $('office-activity-panel');
+    const curZoom = renderer.getZoom?.() || 1;
+    const fitZoom = renderer.getFitZoom?.() || 1;
+    zenSavedState = {
+      camera: renderer.getCamera?.() || null,
+      wasFit: Math.abs(curZoom - fitZoom) < 0.015,
+      followId: renderer.following?.() || null,
+      selectedId,
+      activityOpen: actPanel ? !actPanel.hidden : false,
+    };
+    zenMode = true;
+    selectedId = null;
+    renderer.follow(null);
+    const detail = $('office-detail');
+    if (detail) detail.hidden = true;
+    document.body.classList.add('zen-mode');
+    stageEl.classList.add('is-zen');
+    revealZenControls(true);
+    updateControlButtons();
+    requestAnimationFrame(() => {
+      if (!renderer || !map) return;
+      renderer.resize();
+      renderer.fitCamera(map, true);
+      renderOnce(0);
+    });
+  }
+
+  function exitZenMode() {
+    if (!zenMode) return;
+    zenMode = false;
+    clearTimeout(zenHideTimer);
+    document.body.classList.remove('zen-mode');
+    stageEl?.classList.remove('is-zen');
+    const bar = $('office-zen-exit');
+    if (bar) {
+      bar.classList.remove('visible');
+      bar.hidden = true;
+    }
+    const saved = zenSavedState;
+    zenSavedState = null;
+    updateControlButtons();
+    requestAnimationFrame(() => {
+      if (!renderer || !map) return;
+      renderer.resize();
+      renderer.fitCamera(map, true);
+      if (saved?.camera && !saved.wasFit) renderer.setCamera?.(saved.camera, map);
+      if (saved?.selectedId && state.accounts.some((a) => a.id === saved.selectedId)) {
+        selectedId = saved.selectedId;
+        renderer.follow(saved.followId || null);
+        renderRoster();
+        renderDetailPanel();
+      }
+      updateControlButtons();
+      renderOnce(0);
+    });
+  }
+
+  function toggleZenMode() {
+    if (zenMode) exitZenMode();
+    else enterZenMode();
+  }
+
+  function updateDebugReadout(act) {
+    const el = $('office-debug-readout');
+    if (!el) return;
+    if (!act) {
+      el.textContent = 'Seret panggul (amber) / approach (biru) · Ctrl+Shift+D keluar';
+      return;
+    }
+    const key = act.furnitureId || act.id;
+    const hipStr = act.canSit && Number.isFinite(act.hipX) ? `hip[${Math.round(act.hipX)},${Math.round(act.hipY)}]` : 'stand';
+    el.textContent = `${key} (${act.seatFacing || act.facing}) · ${hipStr} · app[${Math.round(act.approachX)},${Math.round(act.approachY)}]`;
+  }
+
+  function setDebugSeating(on) {
+    debugSeating = Boolean(on);
+    debugDrag = null;
+    const bar = $('office-debug-bar');
+    if (bar) bar.hidden = !debugSeating;
+    updateDebugReadout(null);
+    renderOnce(0);
+  }
+
+  function exportDebugCalibration() {
+    if (!map) return '';
+    const data = OfficeMap.saveCalibration(map);
+    const json = JSON.stringify(data, null, 2);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(json).catch(() => {});
+    }
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'office-v7-seats.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { /* abaikan di headless */ }
+    toast('Koordinat furniture V7 disimpan & diekspor ke JSON.');
+    return json;
+  }
+
+  function cycleDebugSeatTest() {
+    if (!map) return null;
+    const seats = (map.activities || []).filter((a) => a.canSit && Number.isFinite(a.hipX));
+    const readyChars = OfficeCharacters.list().filter((c) => c.status === 'ready');
+    if (!seats.length || !readyChars.length) {
+      toast('Butuh minimal 1 agen berstatus Siap untuk uji kursi.');
+      return null;
+    }
+    const seatObj = seats[debugCycleIndex % seats.length];
+    debugCycleIndex += 1;
+    debugSelectedId = seatObj.furnitureId || seatObj.id;
+    const ch = readyChars[0];
+    if (typeof OfficeBehavior !== 'undefined') {
+      OfficeBehavior.release(ch.id);
+      OfficeBehavior.reserve(ch.id, seatObj.id);
+    }
+    ch.waypoints = [];
+    ch.waypointIndex = 0;
+    ch.path = [];
+    ch.onStairs = false;
+    ch.floorId = seatObj.floorId;
+    ch.wx = seatObj.hipX;
+    ch.wy = seatObj.hipY;
+    ch.dir = seatObj.facing;
+    ch.sitProgress = 1;
+    ch.seatTarget = {
+      kind: 'activity',
+      id: seatObj.id,
+      furnitureId: seatObj.furnitureId || seatObj.id,
+      furnitureType: seatObj.furnitureType,
+      furnitureGroup: seatObj.furnitureGroup || null,
+      floorId: seatObj.floorId,
+      facing: seatObj.facing,
+      seatFacing: seatObj.seatFacing,
+      approachX: seatObj.approachX,
+      approachY: seatObj.approachY,
+      exitX: seatObj.exitX,
+      exitY: seatObj.exitY,
+      hipX: seatObj.hipX,
+      hipY: seatObj.hipY,
+      seatX: seatObj.hipX,
+      seatY: seatObj.hipY,
+      chairFloor: seatObj.chairFloor,
+      chairForeground: Boolean(seatObj.chairForeground),
+      clipSeated: Boolean(seatObj.clipSeated),
+    };
+    ch.animState = OfficeCharacters.STATES.SEATED_IDLE;
+    ch.idlePlan = { kind: 'object', activityType: seatObj.activityType, object: seatObj, durationSec: 60 };
+    ch.activityTimer = 60;
+    ch.v6Clip = null;
+    ch.v7Clip = seatObj.seatFacing === 'back'
+      ? (seatObj.activityType === 'bar_coffee' ? 'barCoffee' : seatObj.activityType === 'play_console' ? 'controller' : 'watchTV')
+      : (seatObj.seatFacing === 'left' || seatObj.seatFacing === 'right')
+        ? 'loungeSide'
+        : 'loungeFront';
+    ch.v7Flip = seatObj.seatFacing === 'left';
+    ch.v7ElapsedMs = 0;
+    OfficeSprites.ensureV7Pages?.(ch.spriteId);
+    renderer.focusCharacter(ch, map, !motionAllowed(), true);
+    updateDebugReadout(seatObj);
+    renderOnce(0);
+    return seatObj;
   }
 
   function renderRoster() {
@@ -451,12 +666,16 @@ const VirtualOffice = (() => {
     const f = acc.logged_in ? fuel(acc.quota) : null;
     const seen = acc.logged_in ? glance[acc.id] : null;
     const request = seen?.approvals?.[0] || null;
+    const liveStatus = typeof AgentStatus !== 'undefined' ? AgentStatus.getStatus(acc.id) : null;
     const writing = Boolean(seen?.working && !request);
     const lastText = request?.title || seen?.activeTask || seen?.last || '';
+    const quotaPct = f ? Math.max(0, Math.min(100, f.left)) : null;
     const quotaText = f ? `${f.left}%` : '—';
-    const quotaSub = f
-      ? [f.extra ? 'Kuota tambahan' : (acc.quota?.plan_label || 'Sisa kuota'), acc.quota?.reset_text].filter(Boolean).join(' · ')
-      : acc.logged_in ? 'Kuota belum terbaca' : 'Belum login';
+    const planText = f ? (f.extra ? 'Kuota tambahan' : (acc.quota?.plan_label || 'Paket standar')) : (acc.logged_in ? 'Belum terbaca' : 'Belum login');
+    const resetText = acc.quota?.reset_text || (acc.logged_in ? 'Reset belum terbaca' : 'Perlu login');
+    const roleText = typeof AgentProfiles !== 'undefined' ? AgentProfiles.roleLabel(acc) : 'Agen Muse';
+    const profileObj = typeof AgentProfiles !== 'undefined' ? AgentProfiles.get(acc) : null;
+    const portraitUrl = typeof OfficeSprites !== 'undefined' ? OfficeSprites.getPortraitUrl(ch.spriteId) : '';
 
     const openMuse = () => {
       if (!acc.logged_in) {
@@ -499,28 +718,65 @@ const VirtualOffice = (() => {
           textContent: 'Hentikan balasan',
           onclick: guard(async () => {
             await stopReply(acc.id);
+            AgentStatus?.markTaskCancelled?.(acc.id, acc.alias);
             loadGlance();
           }),
         }))
         : null;
 
     const activityInfo = OfficeCharacters.describeActivity(ch, map);
+    const actElapsed = ch.activityStartedAtMs && typeof AgentStatus !== 'undefined'
+      ? AgentStatus.formatDuration(Date.now() - ch.activityStartedAtMs)
+      : '';
+    const workDuration = liveStatus?.startedAtMs && typeof AgentStatus !== 'undefined'
+      ? AgentStatus.formatDuration(Date.now() - liveStatus.startedAtMs)
+      : '';
+    const recentEvents = typeof AgentStatus !== 'undefined' ? AgentStatus.getRecentForAccount(acc.id, 5) : [];
+    const trackingThis = renderer?.following?.() === acc.id;
     lastDetailActivityText = `${activityInfo.text}|${activityInfo.zone}`;
 
+    const activeTaskBlock = (writing || request || liveStatus?.state === 'queued')
+      ? h('div', { className: `office-detail-activity${request ? ' is-approval' : ''}` },
+        h('div', { className: 'preview-label' },
+          icon(request ? 'shield' : 'activity'),
+          request ? 'Menunggu persetujuan' : 'Tugas aktif',
+          writing ? dots() : null,
+        ),
+        h('p', { className: 'office-task-title', textContent: lastText || 'Menjalankan tugas di Muse…', title: lastText || '' }),
+        h('div', { className: 'office-task-meta' },
+          liveStatus?.startedAtMs ? h('span', { textContent: `Mulai ${AgentStatus.formatClock(liveStatus.startedAtMs)}` }) : null,
+          workDuration ? h('span', { textContent: `Durasi ${workDuration}` }) : null,
+          seen?.source ? h('span', { textContent: `Tahap: ${seen.source === 'workspace' ? 'Diproses Muse' : 'Aktif'}` }) : null,
+        ),
+        approvalButtons,
+        h('button', { type: 'button', className: 'chip-mini', textContent: 'Lihat detail di Chat', onclick: openChat }),
+      )
+      : (lastText
+        ? h('div', { className: 'office-detail-activity' },
+          h('div', { className: 'preview-label' }, icon('chat'), 'Percakapan terakhir'),
+          h('p', { textContent: lastText, title: lastText }),
+        )
+        : null);
+
     panel.replaceChildren(
+      // HEADER
       h('div', { className: 'office-detail-head' },
-        face(acc, f),
+        portraitUrl
+          ? h('span', { className: 'office-pixel-avatar', style: profileObj?.color ? `--agent-accent:${profileObj.color}` : '' },
+            h('img', { src: portraitUrl, alt: acc.alias }))
+          : face(acc, f),
         h('div', { className: 'office-detail-title' },
           h('h3', { textContent: acc.alias, title: acc.alias }),
-          h('span', { className: `office-detail-badge ${ch.status}`, textContent: statusLabel(ch.status, acc) }),
+          h('span', { className: 'office-detail-role', textContent: roleText }),
+          h('span', { className: `office-detail-badge ${ch.status}`, textContent: `${liveStatus?.stale ? 'Memperbarui · ' : ''}${statusLabel(ch.status, acc)} · ${activityInfo.zone}` }),
         ),
         h('button', {
           type: 'button',
           className: 'bare office-detail-close',
-          ariaLabel: 'Fokus kamera ke karakter',
-          title: 'Fokus ke karakter',
-          onclick: () => renderer && map && renderer.focusCharacter(ch, map, !motionAllowed(), true),
-        }, icon('zoomIn')),
+          ariaLabel: 'Personalisasi agen',
+          title: 'Personalisasi agen',
+          onclick: () => AgentProfiles?.openModal?.(acc.id, 'profil'),
+        }, icon('settings')),
         h('button', {
           type: 'button',
           className: 'bare office-detail-close',
@@ -530,72 +786,94 @@ const VirtualOffice = (() => {
         }, icon('close')),
       ),
 
+      // CURRENT ACTIVITY
       h('div', { className: 'office-detail-live-activity', id: 'office-detail-live-activity' },
-        icon('coffee'),
+        icon(writing ? 'activity' : 'coffee'),
         h('div', { className: 'office-live-copy' },
           h('strong', { id: 'office-live-text', textContent: activityInfo.text }),
-          h('small', { id: 'office-live-zone', textContent: `${activityInfo.zone}${activityInfo.mode === 'autonomous' ? ' · Aktivitas mandiri visual' : ''}` }),
+          h('small', {
+            id: 'office-live-zone',
+            textContent: [activityInfo.zone, actElapsed && `Durasi ${actElapsed}`, activityInfo.mode === 'autonomous' ? 'Visual kantor' : `Status: ${liveStatus?.label || statusLabel(ch.status, acc)}`].filter(Boolean).join(' · '),
+          }),
         ),
       ),
 
-      h('div', { className: 'office-detail-metrics' },
-        h('div', { className: 'office-metric' },
+      // ACTIVE TASK (no fake progress)
+      activeTaskBlock,
+
+      // QUOTA & CONNECTION
+      h('div', { className: 'office-detail-quota' },
+        h('div', { className: 'office-quota-head' },
           h('span', { textContent: 'Sisa kuota' }),
           h('strong', { textContent: quotaText }),
-          h('small', { textContent: quotaSub, title: quotaSub }),
         ),
-        h('div', { className: 'office-metric' },
-          h('span', { textContent: 'Koneksi' }),
+        h('div', { className: 'quota-bar', role: 'progressbar', ariaValueNow: String(quotaPct ?? 0), ariaValueMin: '0', ariaValueMax: '100' },
+          h('span', { className: quotaPct !== null && quotaPct <= 20 ? 'low' : '', style: `width:${quotaPct ?? 0}%` }),
+        ),
+        h('div', { className: 'office-quota-foot' },
+          h('small', { textContent: `${planText} · ${resetText}` }),
           networkChip(acc),
-          h('small', { textContent: acc.logged_in ? (acc.quota ? 'Diperbarui ' + ago(acc.quota.updated_at_ms) : 'Sesi aktif') : 'Sesi perlu login' }),
         ),
       ),
 
-      h('div', { className: `office-detail-activity${request ? ' is-approval' : ''}` },
-        h('div', { className: 'preview-label' },
-          icon(request ? 'shield' : 'chat'),
-          request ? 'Permintaan persetujuan' : 'Aktivitas & percakapan terakhir',
-          writing ? dots() : null,
+      // RECENT ACTIVITY (max 5 real events)
+      h('div', { className: 'office-detail-recent' },
+        h('div', { className: 'office-recent-head' },
+          h('span', { textContent: 'Aktivitas terbaru' }),
+          h('button', {
+            type: 'button', className: 'bare', textContent: 'Lihat riwayat',
+            onclick: () => AgentStatus?.openActivityForAgent?.(acc.id),
+          }),
         ),
-        h('p', {
-          textContent: lastText || (writing ? 'Muse sedang menyiapkan balasan…' : 'Belum ada percakapan yang terbaca.'),
-          title: lastText || '',
-        }),
-        approvalButtons,
+        recentEvents.length
+          ? h('ul', { className: 'office-recent-list' }, ...recentEvents.map((ev) => h('li', {},
+            h('span', { textContent: ev.title }),
+            h('time', { textContent: AgentStatus.formatClock(ev.ts) }),
+          )))
+          : h('p', { className: 'meta', textContent: 'Belum ada riwayat pekerjaan tercatat.' }),
       ),
 
+      // QUICK ACTIONS
       h('div', { className: 'office-detail-actions' },
         h('button', {
           type: 'button',
           className: 'primary',
-          onclick: openMuse,
-        }, icon('screen'), acc.logged_in ? 'Buka Muse' : 'Login Muse'),
-        h('button', {
-          type: 'button',
-          onclick: openChat,
-        }, icon('chat'), 'Chat'),
+          onclick: () => {
+            if (typeof CommandBar !== 'undefined') CommandBar.targetAgent(acc.id);
+            else openChat();
+          },
+        }, icon('send'), 'Berikan tugas'),
+        h('button', { type: 'button', onclick: openChat }, icon('chat'), 'Chat'),
+        h('button', { type: 'button', onclick: openMuse }, icon('screen'), acc.logged_in ? 'Muse' : 'Login'),
       ),
 
       h('div', { className: 'office-detail-subactions' },
         h('button', {
           type: 'button',
-          onclick: () => openCharacterPicker(acc),
-        }, icon('palette'), 'Pilih karakter'),
-        state.local && acc.logged_in ? h('button', {
-          type: 'button',
-          title: 'Buka jendela kecil selalu di atas',
-          onclick: guard(() => api('POST', `/accounts/${acc.id}/pip`)),
-        }, icon('pip'), 'Jendela kecil') : null,
+          onclick: () => renderer && map && renderer.focusCharacter(ch, map, !motionAllowed(), true),
+        }, icon('focus'), 'Fokus'),
         h('button', {
           type: 'button',
-          title: 'Perbarui kuota akun ini',
-          onclick: guard(() => refresh(acc.id)),
-        }, icon('refresh'), 'Kuota'),
+          ariaPressed: String(trackingThis),
+          onclick: () => {
+            if (!renderer || !map) return;
+            if (renderer.following() === acc.id) renderer.follow(null);
+            else {
+              renderer.focusCharacter(ch, map, !motionAllowed(), true);
+              renderer.follow(acc.id);
+            }
+            renderDetailPanel();
+            renderOnce(0);
+          },
+        }, icon('follow'), trackingThis ? 'Berhenti ikuti' : 'Ikuti'),
         h('button', {
           type: 'button',
-          title: 'Pengaturan akun',
-          onclick: () => editAccount(acc),
-        }, icon('more'), 'Atur'),
+          onclick: () => AgentProfiles?.openModal?.(acc.id, 'profil'),
+        }, icon('palette'), 'Personalisasi'),
+        h('button', {
+          type: 'button',
+          onclick: () => AgentStatus?.openActivityForAgent?.(acc.id),
+        }, icon('activity'), 'Riwayat'),
       ),
     );
     panel.hidden = false;
@@ -697,10 +975,14 @@ const VirtualOffice = (() => {
       autonomousEnabled,
     );
     const characters = OfficeCharacters.list();
+    const envFrame = typeof OfficeEnvironment.frame === 'function' ? OfficeEnvironment.frame(motionAllowed()) : null;
+    if (typeof OfficePet !== 'undefined') {
+      OfficePet.update(dt, map, characters, envFrame);
+    }
     const now = performance.now();
-    if (OfficeEnvironment.prefs.audio && now - lastAudio >= 250) {
+    if (OfficeEnvironment.prefs.audio && envFrame && now - lastAudio >= 250) {
       lastAudio = now;
-      OfficeAudio.update(characters, OfficeEnvironment.frame(motionAllowed()));
+      OfficeAudio.update(characters, envFrame);
     }
     renderer.render(map, characters, {
       dt,
@@ -710,6 +992,9 @@ const VirtualOffice = (() => {
       hoveredApprovalId,
       activeApprovalId: approvalPopover?.accountId || null,
       unreadMap: unreadAccounts,
+      zenMode,
+      debugSeating,
+      debugSelectedId,
     });
     if (approvalPopover) positionApprovalPopover();
     if (selectedId) {
@@ -788,6 +1073,17 @@ const VirtualOffice = (() => {
   function bindEvents() {
     canvasEl.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      if (debugSeating && map && renderer.hitTestDebugHandle) {
+        const handle = renderer.hitTestDebugHandle(e.clientX, e.clientY, map);
+        if (handle) {
+          debugDrag = handle;
+          debugSelectedId = handle.act.furnitureId || handle.act.id;
+          updateDebugReadout(handle.act);
+          canvasEl.setPointerCapture(e.pointerId);
+          renderOnce(0);
+          return;
+        }
+      }
       mouseClicks = 0;
       dragging = true;
       moved = false;
@@ -797,6 +1093,37 @@ const VirtualOffice = (() => {
     });
 
     canvasEl.addEventListener('pointermove', (e) => {
+      if (debugDrag && map) {
+        const pt = renderer.screenToWorld(e.clientX, e.clientY);
+        const nx = Math.max(20, Math.min(map.pixelW - 20, Math.round(pt.wx)));
+        const ny = Math.max(20, Math.min(map.pixelH - 20, Math.round(pt.wy)));
+        const act = debugDrag.act;
+        if (debugDrag.kind === 'hip') {
+          act.hipX = act.seatX = nx;
+          act.hipY = act.seatY = ny;
+          if (act.hipAnchor) { act.hipAnchor.x = nx; act.hipAnchor.y = ny; }
+          if (act.seatAnchor) { act.seatAnchor.x = nx; act.seatAnchor.y = ny; }
+          for (const ch of OfficeCharacters.list()) {
+            if (ch.seatTarget?.id === act.id) {
+              ch.seatTarget.hipX = ch.seatTarget.seatX = nx;
+              ch.seatTarget.hipY = ch.seatTarget.seatY = ny;
+              ch.wx = nx;
+              ch.wy = ny;
+            }
+          }
+        } else {
+          act.approachX = act.exitX = nx;
+          act.approachY = act.exitY = ny;
+          const cell = OfficeMap.worldToCell(nx, ny, map.cell);
+          act.approachCellX = act.exitCellX = cell.x;
+          act.approachCellY = act.exitCellY = cell.y;
+          if (act.approachPoint) { act.approachPoint.x = nx; act.approachPoint.y = ny; }
+          if (act.exitPoint) { act.exitPoint.x = nx; act.exitPoint.y = ny; }
+        }
+        updateDebugReadout(act);
+        renderOnce(0);
+        return;
+      }
       if (dragging) {
         const dx = e.clientX - lastPtrX;
         const dy = e.clientY - lastPtrY;
@@ -817,10 +1144,14 @@ const VirtualOffice = (() => {
       const nextApprovalHover = hitBadge ? hitBadge.id : null;
       const hit = hitBadge || renderer.hitTest(e.clientX, e.clientY, OfficeCharacters.list(), map);
       const nextHover = hit ? hit.id : null;
-      if (nextHover !== hoveredId || nextApprovalHover !== hoveredApprovalId) {
+      const worldPt = !hit && renderer.screenToWorld ? renderer.screenToWorld(e.clientX, e.clientY) : null;
+      const catHover = Boolean(worldPt && typeof OfficePet !== 'undefined' && OfficePet.hitTest?.(worldPt.wx, worldPt.wy));
+      if (zenMode) revealZenControls(true);
+      if (nextHover !== hoveredId || nextApprovalHover !== hoveredApprovalId || catHover !== canvasEl.classList.contains('cat-hover')) {
         hoveredId = nextHover;
         hoveredApprovalId = nextApprovalHover;
-        canvasEl.classList.toggle('pointing', Boolean(hoveredId || hoveredApprovalId));
+        canvasEl.classList.toggle('cat-hover', catHover);
+        canvasEl.classList.toggle('pointing', Boolean(hoveredId || hoveredApprovalId || catHover));
         if (!motionAllowed()) renderOnce(0);
       }
     });
@@ -829,6 +1160,11 @@ const VirtualOffice = (() => {
     let mouseClicks = 0;
     canvasEl.addEventListener('mousedown', e => { mouseClicks = e.detail; });
     const endDrag = (e) => {
+      if (debugDrag) {
+        if (map) OfficeMap.saveCalibration(map);
+        debugDrag = null;
+        return;
+      }
       if (!dragging) return;
       dragging = false;
       canvasEl.classList.remove('dragging');
@@ -845,12 +1181,19 @@ const VirtualOffice = (() => {
           const twice = mouseClicks === 2 || previous?.id === hit.id && e.timeStamp - previous.time < 450 &&
             Math.hypot(e.clientX - previous.x, e.clientY - previous.y) < 12;
           if (!twice) lastTap = { id:hit.id, time:e.timeStamp, x:e.clientX, y:e.clientY };
+          if (typeof OfficeAudio !== 'undefined') OfficeAudio.playInteract?.();
           selectAgent(hit.id, twice, twice);
           if (twice) {
             renderer.follow(hit.id);
             renderOnce(0);
           }
         } else {
+          const worldPt = renderer.screenToWorld?.(e.clientX, e.clientY);
+          if (worldPt && typeof OfficePet !== 'undefined' && OfficePet.hitTest?.(worldPt.wx, worldPt.wy)) {
+            OfficePet.onClick?.();
+            if (!motionAllowed()) renderOnce(0);
+            return;
+          }
           closeApprovalPopover();
           selectAgent(null, false);
         }
@@ -971,13 +1314,49 @@ const VirtualOffice = (() => {
       }
     };
 
+    $('office-zen').onclick = () => toggleZenMode();
+    $('office-zen-leave').onclick = () => exitZenMode();
+    $('office-zen-fs').onclick = () => $('office-fullscreen').click();
+    $('office-zen-approval').onclick = () => $('office-stat-approval-wrap').click();
+    stageEl.addEventListener('touchstart', () => { if (zenMode) revealZenControls(true); }, { passive: true });
+
+    if ($('office-debug-cycle')) $('office-debug-cycle').onclick = () => cycleDebugSeatTest();
+    if ($('office-debug-export')) $('office-debug-export').onclick = () => exportDebugCalibration();
+    if ($('office-debug-reset')) $('office-debug-reset').onclick = () => {
+      OfficeMap.resetCalibration();
+      map = OfficeMap.build();
+      updateDebugReadout(null);
+      renderOnce(0);
+      toast('Kalibrasi furniture dikembalikan ke default.');
+    };
+    if ($('office-debug-close')) $('office-debug-close').onclick = () => setDebugSeating(false);
+    if ($('office-open-debug')) $('office-open-debug').onclick = () => {
+      if (typeof go === 'function') go('beranda');
+      setDebugSeating(true);
+    };
+
     $('office-add-account').onclick = () => $('add-account').click();
     $('office-empty-add').onclick = () => $('add-account').click();
     $('office-refresh').onclick = () => $('refresh-all').click();
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && document.body.dataset.tab === 'beranda' && !$('dialog').open) {
+      if (document.body.dataset.tab !== 'beranda' || $('dialog')?.open) return;
+      const t = e.target;
+      const inEditable = Boolean(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable));
+      if (e.ctrlKey && e.shiftKey && (e.key === 'd' || e.key === 'D')) {
+        e.preventDefault();
+        setDebugSeating(!debugSeating);
+        return;
+      }
+      if ((e.key === 'z' || e.key === 'Z') && !inEditable && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        toggleZenMode();
+        return;
+      }
+      if (e.key === 'Escape') {
         if (approvalPopover) closeApprovalPopover();
+        else if (debugSeating) setDebugSeating(false);
+        else if (zenMode) exitZenMode();
         else if (expanded) exitExpanded();
         else if (selectedId) selectAgent(null, false);
       }
@@ -1012,6 +1391,8 @@ const VirtualOffice = (() => {
     OfficeSprites.onAssetLoad(() => renderOnce(0));
     OfficeSprites.initAssets();
     OfficeControls.init();
+    if (typeof AgentStatus !== 'undefined') AgentStatus.initUI();
+    if (typeof CommandBar !== 'undefined') CommandBar.init();
     OfficeEnvironment.subscribe((prefs, old) => {
       autonomousEnabled = prefs.autonomous;
       if (prefs.follow !== old.follow) renderer.follow(prefs.follow ? selectedId : null);
@@ -1034,6 +1415,7 @@ const VirtualOffice = (() => {
       if (typeof loadGlance === 'function') loadGlance();
       startLoop();
     } else {
+      if (zenMode) exitZenMode();
       stopLoop();
     }
   }
@@ -1050,6 +1432,17 @@ const VirtualOffice = (() => {
     onTabChange,
     onPrefsChange,
     selectAgent,
+    focusAgent: (id, zoomIn = true) => selectAgent(id, true, zoomIn),
+    openApprovalFor: (accountId, requestId = null) => openApprovalPopover(accountId, requestId, true),
+    getSelectedId: () => selectedId,
+    enterZenMode,
+    exitZenMode,
+    toggleZenMode,
+    isZenMode: () => zenMode,
+    setDebugSeating,
+    isDebugSeating: () => debugSeating,
+    exportDebugCalibration,
+    cycleDebugSeatTest,
     createCharacterPicker,
     openCharacterPicker,
   };

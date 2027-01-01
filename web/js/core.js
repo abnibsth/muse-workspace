@@ -57,6 +57,7 @@ const ERRORS = {
   installer_tidak_valid: 'Berkas installer tidak sah, pemasangan dibatalkan.',
   gagal_cek_update: 'Gagal memeriksa pembaruan dari GitHub. Periksa koneksi internet.',
   gagal_memasang: 'Gagal menjalankan installer pembaruan. Coba unduh manual dari halaman rilis.',
+  batas_kuota_diskusi: 'Giliran diskusi dilewati karena sisa kuota akun mencapai batas aman grup.',
 };
 
 let state = { accounts: [], skills: [], devices: [], groups: [], prompts: [], agents: [], network: { enabled: false, kind: 'wireguard', country: 'US' }, account_networks: {}, mute: false, local: false };

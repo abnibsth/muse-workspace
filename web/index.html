@@ -84,6 +84,25 @@
         <span class="update-pill-dot" aria-hidden="true"></span>
         <span id="update-pill-label">Update tersedia</span>
       </button>
+      <button type="button" id="notif-btn" class="bare notif-btn" popovertarget="notif-popover" aria-haspopup="dialog" aria-controls="notif-popover" data-icon="bell" title="Notifikasi" aria-label="Notifikasi">
+        <span id="notif-badge" class="notif-badge" hidden>0</span>
+      </button>
+      <section id="notif-popover" popover role="dialog" aria-labelledby="notif-title" class="setting office-glass notif-popover">
+        <header class="notif-head">
+          <h2 id="notif-title">Notifikasi</h2>
+          <div class="notif-head-actions">
+            <button type="button" class="bare" id="notif-mark-all" title="Tandai semua dibaca">Baca semua</button>
+            <button type="button" class="bare" id="notif-clear" title="Bersihkan riwayat">Bersihkan</button>
+            <button type="button" class="bare" data-icon="close" popovertarget="notif-popover" popovertargetaction="hide" aria-label="Tutup"></button>
+          </div>
+        </header>
+        <div class="notif-filters" id="notif-filters"></div>
+        <div class="notif-toggles">
+          <label class="check"><input type="checkbox" id="notif-dnd"> Jangan ganggu (DND)</label>
+          <label class="check"><input type="checkbox" id="notif-desktop"> Notifikasi desktop</label>
+        </div>
+        <div class="notif-list" id="notif-list"></div>
+      </section>
       <button class="bare desktop" id="fold" data-icon="fold" title="Sembunyikan daftar akun" aria-label="Sembunyikan daftar akun" aria-expanded="true" aria-controls="account-panel"></button>
       <button class="bare" id="change-theme" aria-label="Ganti tema"></button>
     </header>
@@ -117,43 +136,116 @@
     </aside>
 
     <section class="office" data-view="beranda" aria-label="Beranda Virtual AI Office">
-      <div class="office-stage" id="office-stage">
-        <canvas id="office-canvas" role="img" aria-label="Kantor Virtual AI interaktif menampilkan aktivitas akun Muse"></canvas>
+      <div class="office-layout" id="office-layout">
+        <div class="office-stage" id="office-stage">
+          <canvas id="office-canvas" role="img" aria-label="Kantor Virtual AI interaktif menampilkan aktivitas akun Muse"></canvas>
 
-        <div class="office-hud-top">
-          <div class="office-top-actions office-glass">
-            <button id="office-sound" class="bare" data-icon="muted" aria-pressed="false" title="Suara kantor" aria-label="Suara kantor"></button>
-            <button id="office-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
-            <button class="primary" id="office-add-account" data-icon="plus">Tambah akun</button>
+          <div class="office-hud-top">
+            <div class="office-top-actions office-glass">
+              <button id="office-activity-toggle" class="bare" data-icon="activity" aria-pressed="false" title="Buka Live Activity Center" aria-label="Live Activity Center">
+                <span>Aktivitas</span>
+                <span id="office-activity-badge" class="notif-badge" hidden>0</span>
+              </button>
+              <button id="office-sound" class="bare" data-icon="muted" aria-pressed="false" title="Suara kantor" aria-label="Suara kantor"></button>
+              <button id="office-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
+              <button class="primary" id="office-add-account" data-icon="plus">Tambah akun</button>
+            </div>
+          </div>
+
+          <div class="office-roster office-glass" id="office-roster" role="group" aria-label="Daftar agen di kantor"></div>
+
+          <div class="office-controls office-glass" role="toolbar" aria-label="Kontrol kantor virtual">
+            <button id="office-zoom-out" data-icon="zoomOut" title="Perkecil tampilan" aria-label="Perkecil tampilan"></button>
+            <span class="office-zoom-readout" id="office-zoom-label">100%</span>
+            <button id="office-zoom-in" data-icon="zoomIn" title="Perbesar tampilan" aria-label="Perbesar tampilan"></button>
+            <span class="office-divider" aria-hidden="true"></span>
+            <button id="office-reset-cam" data-icon="reset" title="Reset kamera" aria-label="Reset kamera"></button>
+            <button id="office-focus" disabled data-icon="focus" title="Fokus pada agen" aria-label="Fokus pada agen"></button>
+            <button id="office-follow" disabled data-icon="follow" aria-pressed="false" title="Ikuti agen" aria-label="Ikuti agen"></button>
+            <button id="office-toggle-auto" data-icon="coffee" aria-pressed="true" title="Matikan aktivitas mandiri agen" aria-label="Matikan aktivitas mandiri agen"></button>
+            <button id="office-toggle-anim" data-icon="motion" aria-pressed="false" title="Matikan animasi kantor" aria-label="Matikan animasi kantor"></button>
+            <button id="office-zen" data-icon="zen" aria-pressed="false" title="Zen Mode (Z)" aria-label="Zen Mode (Z)"></button>
+            <button id="office-fullscreen" data-icon="fullscreen" aria-pressed="false" title="Layar penuh" aria-label="Layar penuh"></button>
+          </div>
+
+          <div class="office-zen-exit office-glass" id="office-zen-exit" hidden>
+            <button type="button" id="office-zen-approval" class="zen-approval-btn" hidden>
+              <span data-icon="shield" aria-hidden="true"></span>
+              <span id="office-zen-approval-label">Persetujuan</span>
+            </button>
+            <button type="button" class="bare" id="office-zen-fs" data-icon="fullscreen" title="Layar penuh" aria-label="Layar penuh"></button>
+            <button type="button" class="primary" id="office-zen-leave" title="Keluar Zen Mode (Esc)">Keluar Zen · Esc</button>
+          </div>
+
+          <div class="office-debug-bar office-glass" id="office-debug-bar" hidden>
+            <span class="debug-title">Kalibrasi V7</span>
+            <span class="debug-readout" id="office-debug-readout">Seret titik panggul (amber) atau approach (biru)</span>
+            <button type="button" id="office-debug-cycle">Uji kursi</button>
+            <button type="button" id="office-debug-export" class="primary">Ekspor JSON</button>
+            <button type="button" id="office-debug-reset">Reset</button>
+            <button type="button" class="bare" id="office-debug-close" data-icon="close" title="Tutup mode kalibrasi (Ctrl+Shift+D)" aria-label="Tutup mode kalibrasi"></button>
+          </div>
+
+          <section class="office-command-bar office-glass" id="office-command-bar" aria-label="Direct Command Center">
+            <button type="button" class="cmd-min-pill" id="command-expand" title="Buka Direct Command (Ctrl+K)">
+              <span data-icon="send" aria-hidden="true"></span>
+              <span>Berikan tugas kepada agen…</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <div class="cmd-shell">
+              <div class="cmd-mention-menu office-glass" id="command-mention-menu" role="listbox" aria-label="Pilih agen dengan mention" hidden></div>
+              <div class="cmd-meta-row">
+                <div class="cmd-targets" id="command-targets"></div>
+                <button type="button" class="bare cmd-min-btn" id="command-minimize" data-icon="minimize" title="Minimalkan command bar" aria-label="Minimalkan command bar"></button>
+              </div>
+              <div class="cmd-suggestion" id="command-suggestion" hidden></div>
+              <div class="cmd-files" id="command-files" hidden></div>
+              <div class="cmd-error" id="command-error" role="alert" hidden></div>
+              <div class="cmd-input-row">
+                <input type="file" id="command-file-input" multiple hidden>
+                <button type="button" class="bare" id="command-attach" data-icon="attach" title="Lampirkan berkas (maks 4 berkas, 15 MB)" aria-label="Lampirkan berkas"></button>
+                <button type="button" class="bare" id="command-pick-agent" title="Pilih agen tujuan (@)" aria-label="Pilih agen tujuan">@</button>
+                <label class="sr" for="command-input">Instruksi untuk agen</label>
+                <textarea id="command-input" rows="1" placeholder="Berikan tugas kepada agen..." autocomplete="off"></textarea>
+                <button type="button" class="primary cmd-send-btn" id="command-send" data-icon="send" title="Kirim tugas (Enter)" aria-label="Kirim tugas"></button>
+              </div>
+            </div>
+          </section>
+
+          <aside class="office-detail" id="office-detail" aria-label="Profil agen Muse" hidden></aside>
+          <div class="office-approval-popover" id="office-approval-popover" role="dialog" aria-label="Permintaan persetujuan Muse" hidden></div>
+
+          <div class="office-empty" id="office-empty" hidden>
+            <div class="office-empty-card office-glass">
+              <span class="mark" aria-hidden="true"></span>
+              <h2>Kantor AI masih kosong</h2>
+              <p>Tambahkan akun Muse untuk memunculkan agen 2D di ruang kerja dan memantau aktivitasnya secara langsung.</p>
+              <button class="primary" id="office-empty-add" data-icon="plus">Tambah akun pertama</button>
+            </div>
           </div>
         </div>
 
-        <div class="office-roster office-glass" id="office-roster" role="group" aria-label="Daftar agen di kantor"></div>
-
-        <div class="office-controls office-glass" role="toolbar" aria-label="Kontrol kantor virtual">
-          <button id="office-zoom-out" data-icon="zoomOut" title="Perkecil tampilan" aria-label="Perkecil tampilan"></button>
-          <span class="office-zoom-readout" id="office-zoom-label">100%</span>
-          <button id="office-zoom-in" data-icon="zoomIn" title="Perbesar tampilan" aria-label="Perbesar tampilan"></button>
-          <span class="office-divider" aria-hidden="true"></span>
-          <button id="office-reset-cam" data-icon="reset" title="Reset kamera" aria-label="Reset kamera"></button>
-          <button id="office-focus" disabled data-icon="focus" title="Fokus pada agen" aria-label="Fokus pada agen"></button>
-          <button id="office-follow" disabled data-icon="follow" aria-pressed="false" title="Ikuti agen" aria-label="Ikuti agen"></button>
-          <button id="office-toggle-auto" data-icon="coffee" aria-pressed="true" title="Matikan aktivitas mandiri agen" aria-label="Matikan aktivitas mandiri agen"></button>
-          <button id="office-toggle-anim" data-icon="motion" aria-pressed="false" title="Matikan animasi kantor" aria-label="Matikan animasi kantor"></button>
-          <button id="office-fullscreen" data-icon="fullscreen" aria-pressed="false" title="Layar penuh" aria-label="Layar penuh"></button>
-        </div>
-
-        <aside class="office-detail" id="office-detail" aria-label="Detail agen Muse" hidden></aside>
-        <div class="office-approval-popover" id="office-approval-popover" role="dialog" aria-label="Permintaan persetujuan Muse" hidden></div>
-
-        <div class="office-empty" id="office-empty" hidden>
-          <div class="office-empty-card office-glass">
-            <span class="mark" aria-hidden="true"></span>
-            <h2>Kantor AI masih kosong</h2>
-            <p>Tambahkan akun Muse untuk memunculkan agen 2D di ruang kerja dan memantau aktivitasnya secara langsung.</p>
-            <button class="primary" id="office-empty-add" data-icon="plus">Tambah akun pertama</button>
-          </div>
-        </div>
+        <aside class="office-activity-panel office-glass" id="office-activity-panel" aria-label="Live Activity Center" hidden>
+          <header class="activity-head">
+            <div>
+              <h2>Aktivitas</h2>
+              <span class="meta">Timeline real-time agen</span>
+            </div>
+            <div class="activity-head-tools">
+              <select id="activity-retention" aria-label="Batas retensi riwayat" title="Batas retensi riwayat lokal">
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="200">200</option>
+                <option value="500">500</option>
+              </select>
+              <button type="button" class="bare" id="activity-mark-read" title="Tandai semua dibaca">Baca semua</button>
+              <button type="button" class="bare" id="activity-close" data-icon="close" title="Tutup panel aktivitas" aria-label="Tutup panel aktivitas"></button>
+            </div>
+          </header>
+          <div class="activity-filters" id="activity-filters" role="tablist" aria-label="Filter aktivitas"></div>
+          <div class="activity-agent-chip" id="activity-agent-chip" hidden></div>
+          <div class="activity-list" id="activity-list" role="log" aria-live="polite"></div>
+        </aside>
       </div>
     </section>
 
@@ -182,7 +274,16 @@
       </dl>
       <div class="board-controls">
         <h2>Akun Muse</h2>
-        <button id="board-sort" data-icon="sort" aria-pressed="false" title="Urutkan dari kuota tertinggi">Kuota</button>
+        <div class="view-toggle" role="group" aria-label="Mode tampilan akun">
+          <button type="button" id="board-view-grid" data-icon="grid" aria-pressed="true" title="Tampilan grid" aria-label="Tampilan grid"></button>
+          <button type="button" id="board-view-list" data-icon="list" aria-pressed="false" title="Tampilan daftar" aria-label="Tampilan daftar"></button>
+        </div>
+        <select id="board-sort-mode" aria-label="Urutkan akun">
+          <option value="default">Urutan default</option>
+          <option value="quota">Kuota tertinggi</option>
+          <option value="activity">Aktivitas terbaru</option>
+        </select>
+        <button id="board-sort" data-icon="sort" aria-pressed="false" title="Urutkan dari kuota tertinggi" hidden>Kuota</button>
         <select id="board-filter" aria-label="Saring akun di papan">
           <option value="all">Semua status</option><option value="ready">Siap</option>
           <option value="working">Sedang bekerja</option><option value="ask">Butuh persetujuan</option>
@@ -242,31 +343,41 @@
         <button id="group-layout" type="button" hidden>Percakapan</button>
         <button id="group-more" type="button" hidden></button>
         <select id="group-filter" aria-label="Saring anggota" hidden><option value="all">Semua anggota</option><option value="waiting">Menunggu Anda</option><option value="working">Sedang bekerja</option></select>
-        <button id="group-discuss" data-icon="chat" title="Aktif setelah ada jawaban" hidden disabled>Diskusikan</button>
+        <button id="group-discuss" data-icon="chat" title="Diskusi terbatas antar-agen" hidden disabled>Diskusikan</button>
         <button id="edit-group" data-icon="settings">Atur</button>
         <button class="primary" id="add-group" data-icon="plus">Buat grup</button>
       </header>
+      <div id="group-project-tabs" class="group-project-tabs" role="tablist" aria-label="Bagian proyek tim" hidden></div>
       <div id="smart-tools" class="row" hidden>
-        <select id="smart-mode" aria-label="Mode Smart Group"></select>
+        <select id="smart-mode" aria-label="Mode Team Workspace"></select>
         <span id="smart-progress" class="meta" role="status"></span>
         <progress id="smart-meter" aria-label="Progres putaran" hidden></progress>
         <button type="button" class="primary" id="smart-final" hidden>Hasil akhir</button>
       </div>
       <div id="connection-map" role="group" aria-label="Koneksi grup Muse" hidden></div>
       <ul id="groups"></ul>
+      <div id="group-tab-panel" class="group-tab-panel" hidden></div>
       <div id="group-members" role="group" aria-label="Panel anggota grup" hidden></div>
       <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
       <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
       <form id="group-composer">
+        <div id="group-mention-menu" class="cmd-mention-menu office-glass" role="listbox" aria-label="Sebut anggota grup" hidden></div>
+        <div id="group-reply-bar" class="group-reply-bar" hidden></div>
+        <div id="group-delivery-row" class="group-delivery-row" hidden>
+          <div id="group-delivery-mode" class="view-toggle" role="group" aria-label="Mode pengiriman kolaborasi"></div>
+          <span id="group-shared-badge" class="meta"></span>
+        </div>
         <label class="sr" for="group-skill">Skill</label>
         <textarea id="network-input" rows="2" maxlength="12000" aria-label="Masukan Muse Network untuk dibagikan ke anggota" placeholder="Tempel masukan Muse Network yang boleh dibagikan ke anggota" hidden></textarea>
         <select id="group-skill"></select>
         <div class="chips" id="group-to" role="group" aria-label="Anggota yang diminta menjawab"></div>
         <div class="chips" id="group-files" role="group" aria-label="Lampiran yang akan dikirim" hidden></div>
         <input type="file" id="group-file" multiple hidden>
+        <input type="file" id="group-text-file" accept=".md,.txt,.json,.csv,text/plain,text/markdown" multiple hidden>
         <button type="button" id="group-attach" data-icon="attach" aria-label="Lampirkan berkas" title="Lampirkan berkas" hidden></button>
+        <button type="button" id="group-attach-text" data-icon="attach" aria-label="Lampirkan referensi teks" title="Lampirkan referensi teks (.md/.txt/.json/.csv)" hidden></button>
         <label class="sr" for="group-text">Pesan ke grup</label>
-        <textarea id="group-text" rows="1" placeholder="Tulis pesan, @ untuk memilih"></textarea>
+        <textarea id="group-text" rows="1" placeholder="Tulis instruksi tim, ketik @nama untuk Direct…"></textarea>
         <button class="primary" id="group-send" data-icon="send" aria-label="Kirim" title="Kirim"></button>
         <button type="button" id="group-stop">Hentikan</button>
       </form>
@@ -375,6 +486,8 @@
             </select>
           </label>
           <label class="check" data-quick><input type="checkbox" data-office-pref="lighting">Pencahayaan dinamis</label>
+          <label class="check"><input type="checkbox" data-office-pref="lampsEnabled">Lampu ruangan & meja</label>
+          <label>Intensitas malam<input type="range" data-office-pref="nightIntensity" min="0.4" max="1.4" step="0.1"><span class="range-value" aria-hidden="true"></span></label>
           <label class="check"><input type="checkbox" data-office-pref="windows">Pemandangan jendela</label>
           <label class="check"><input type="checkbox" data-office-pref="furniture">Animasi perabot</label>
           <label class="check"><input type="checkbox" data-office-pref="shadows">Bayangan</label>
@@ -396,10 +509,24 @@
         </div>
         <label class="check"><input type="checkbox" id="office-autonomous" checked> Aktifkan aktivitas mandiri agen saat tidak sedang bekerja</label>
         <p>Agen yang sedang siap akan berjalan santai, membuat kopi, membaca, bermain, atau mengobrol secara visual tanpa mengirim pesan atau memakai kuota Muse.</p>
+        <h4>Hewan Peliharaan Kantor (Office Pet)</h4>
+        <div class="environment-fields">
+          <label class="check"><input type="checkbox" data-office-pref="petEnabled">Tampilkan kucing kantor</label>
+          <label>Nama hewan<input type="text" data-office-pref="petName" maxlength="24" placeholder="Mochi"></label>
+          <label>Warna bulu
+            <select data-office-pref="petColor">
+              <option value="ginger">Oren (Ginger)</option>
+              <option value="tuxedo">Hitam-Putih (Tuxedo)</option>
+              <option value="cream">Krem (Cream)</option>
+              <option value="ash">Abu-abu (Ash)</option>
+            </select>
+          </label>
+          <label>Frekuensi bergerak<input type="range" data-office-pref="petActivity" min="0.4" max="2" step="0.1"><span class="range-value" aria-hidden="true"></span></label>
+        </div>
         <h4>Suara</h4>
         <div class="environment-fields">
           <label class="check" data-quick><input type="checkbox" data-office-pref="audio">Suara kantor</label>
-          <label data-quick>Volume<input type="range" data-office-pref="volume" min="0" max="1" step="0.01"><span class="range-value" aria-hidden="true"></span></label>
+          <label data-quick>Volume utama<input type="range" data-office-pref="volume" min="0" max="1" step="0.01"><span class="range-value" aria-hidden="true"></span></label>
           <label>Suara latar
             <select data-office-pref="ambience">
               <option value="office">Kantor</option>
@@ -409,6 +536,14 @@
             </select>
           </label>
           <label class="check"><input type="checkbox" data-office-pref="effects">Efek suara agen</label>
+          <label>Volume suasana<input type="range" data-office-pref="volAmbience" min="0" max="1" step="0.05"><span class="range-value" aria-hidden="true"></span></label>
+          <label>Volume hujan/cuaca<input type="range" data-office-pref="volWeather" min="0" max="1" step="0.05"><span class="range-value" aria-hidden="true"></span></label>
+          <label>Volume efek agen<input type="range" data-office-pref="volEffects" min="0" max="1" step="0.05"><span class="range-value" aria-hidden="true"></span></label>
+          <label>Volume kucing<input type="range" data-office-pref="volPet" min="0" max="1" step="0.05"><span class="range-value" aria-hidden="true"></span></label>
+        </div>
+        <h4>Pengembang</h4>
+        <div class="environment-fields">
+          <button type="button" id="office-open-debug">Mode Kalibrasi Furniture (Ctrl+Shift+D)</button>
         </div>
       </section>
       <section class="setting">

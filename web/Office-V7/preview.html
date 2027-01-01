@@ -1,0 +1,29 @@
+<!doctype html><html lang=id><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Muse • V7</title>
+<style>body{margin:3vh auto;padding:12px;max-width:840px;background:#101011;color:#faf4e8;font:16px system-ui}canvas{width:100%;image-rendering:pixelated;background:#27252c;border-radius:16px}select,button{font:inherit;border:0;padding:9px 15px;border-radius:22px;margin:4px;background:#eee8d9;color:#271d22}small{color:#ffbe82;letter-spacing:3px}</style>
+<small>MUSE　/　07</small><h2>Ruang santai</h2><select id="left"></select><select id="right"></select><select id="channel"></select><button id="stopper">Jeda</button><button id="reset">Ulang</button>
+<canvas id="view" width="420" height="336"></canvas>
+<h3>Studio pose</h3><select id="pose"></select><button id="flip">Balik arah</button><canvas id="gallery" width="768" height="144"></canvas>
+<script src="catalog.js"></script><script src="player.js"></script><script>
+const M=officeCatalog,$=s=>document.getElementById(s),keys=Object.keys(M.files),load=url=>new Promise((yes,no)=>{let im=new Image;im.onload=()=>yes(im);im.onerror=no;im.src=url})
+for(let s of ['left','right'])keys.forEach((n,i)=>$(s).add(new Option(n.slice(9),i)))
+$('left').value=4
+Object.keys(M.tv.files).forEach(n=>$('channel').add(new Option(n,n)))
+$('channel').value='aquarium'
+Object.keys(M.clips).forEach(n=>$('pose').add(new Option(n,n)))
+let pause=false,flip=false,t=0,last=0
+$('reset').onclick=()=>t=0
+$('flip').onclick=()=>flip=!flip
+$('stopper').onclick=()=>{$('stopper').textContent=(pause=!pause)?'Lanjut':'Jeda'}
+;(async()=>{
+const pics=await Promise.all(keys.map(n=>Promise.all(M.files[n].map(load)))),map=await load('lounge.png'),tvs={}
+for(let [key,file] of Object.entries(M.tv.files))tvs[key]=await load(file)
+function tick(now){
+if(!pause&&last)t+=Math.min(80,now-last)
+last=now
+OfficeV7.demo($('view').getContext('2d'),M,map,[pics[$('left').value],pics[$('right').value]],tvs[$('channel').value],t%7500)
+let g=$('gallery').getContext('2d');g.fillStyle='#ebdfcc';g.fillRect(0,0,768,144)
+let key=$('pose').value,o=M.clips[key]
+pics.forEach((pages,i)=>OfficeV7.draw(g,M,pages,key,t%(o.count*1000/o.fps+(o.loop?0:700)),i*96+48,o.anchor[1],1,flip))
+requestAnimationFrame(tick)}
+requestAnimationFrame(tick)})().catch(()=>document.body.append('Ada aset gagal dimuat. Ekstrak seluruh ZIP sebelum membuka preview.'))
+</script></html>

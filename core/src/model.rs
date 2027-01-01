@@ -21,6 +21,9 @@ pub struct Account {
     /// Penampilan karakter 2D di Virtual AI Office.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub character: Option<CharacterAppearance>,
+    /// Personalisasi agen Command Center (role, instruksi, meja kerja, kepribadian, preferensi).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -189,6 +192,18 @@ pub enum ReplyStatus {
     Failed,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_discuss_rounds() -> u8 {
+    2
+}
+
+fn default_quota_floor() -> u8 {
+    10
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GroupMessage {
@@ -206,9 +221,70 @@ pub struct GroupMessage {
     pub to: Vec<String>,
     /// ID anggota yang sudah menerima pesan ini.
     pub seen_by: Vec<String>,
+    /// ID pesan yang dibalas (reply).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
+    /// Mode pengiriman eksplisit: direct, parallel, sequential, discuss.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_mode: Option<String>,
+    /// Nama berkas lampiran yang disertakan pada pesan.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupDoc {
+    pub id: String,
+    pub title: String,
+    pub content: String,
+    #[serde(default = "default_true")]
+    pub shared: bool,
+    pub added_at_ms: i64,
+    pub added_by: String,
+}
+
+impl Default for GroupDoc {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            title: String::new(),
+            content: String::new(),
+            shared: true,
+            added_at_ms: 0,
+            added_by: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupDeliverable {
+    pub id: String,
+    pub title: String,
+    pub content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_id: Option<String>,
+    pub author_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupTask {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_id: Option<String>,
+    pub status: String,
+    pub result: String,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Group {
     pub id: String,
@@ -218,4 +294,49 @@ pub struct Group {
     pub members: Vec<String>,
     pub roles: BTreeMap<String, String>,
     pub messages: Vec<GroupMessage>,
+    /// Tujuan proyek grup (Shared Context).
+    #[serde(default)]
+    pub goal: String,
+    /// Instruksi khusus proyek untuk seluruh anggota grup.
+    #[serde(default)]
+    pub instructions: String,
+    /// Persetujuan pengguna untuk berbagi konteks proyek & hasil kerja antar anggota grup.
+    #[serde(default = "default_true")]
+    pub shared_context: bool,
+    /// Dokumen atau referensi proyek yang dibagikan secara selektif.
+    #[serde(default)]
+    pub documents: Vec<GroupDoc>,
+    /// Hasil pekerjaan proyek yang dikurasi.
+    #[serde(default)]
+    pub deliverables: Vec<GroupDeliverable>,
+    /// Tugas terstruktur di dalam proyek grup.
+    #[serde(default)]
+    pub tasks: Vec<GroupTask>,
+    /// Batas maksimal putaran diskusi antar-agen (1..=3) untuk mencegah infinite loop.
+    #[serde(default = "default_discuss_rounds")]
+    pub max_discussion_rounds: u8,
+    /// Batas minimum sisa kuota (%) agar diskusi terbatas berhenti aman.
+    #[serde(default = "default_quota_floor")]
+    pub quota_limit_percent: u8,
+}
+
+impl Default for Group {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            mode: GroupMode::default(),
+            members: Vec::new(),
+            roles: BTreeMap::new(),
+            messages: Vec::new(),
+            goal: String::new(),
+            instructions: String::new(),
+            shared_context: true,
+            documents: Vec::new(),
+            deliverables: Vec::new(),
+            tasks: Vec::new(),
+            max_discussion_rounds: default_discuss_rounds(),
+            quota_limit_percent: default_quota_floor(),
+        }
+    }
 }

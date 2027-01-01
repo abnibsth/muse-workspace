@@ -13,8 +13,16 @@ test('embedded desktop and web bundle has all referenced modules, no duplicate I
   const html = read('index.html');
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length);
-  for (const id of ['office-canvas','office-follow','office-focus','office-clock','office-stat-approval-wrap']) assert.ok(ids.includes(id));
-  for (const name of ['Environment','Lighting','Furniture','Audio','Controls']) assert.ok(js.includes(`const Office${name} =`));
+  for (const id of [
+    'office-canvas', 'office-follow', 'office-focus', 'office-clock', 'office-stat-approval-wrap',
+    'office-command-bar', 'command-input', 'office-activity-panel', 'notif-btn', 'notif-popover',
+  ]) assert.ok(ids.includes(id), `missing id ${id}`);
+  for (const name of ['Environment', 'Lighting', 'Furniture', 'Audio', 'Controls', 'Pet']) {
+    assert.ok(js.includes(`const Office${name} =`), `missing Office${name}`);
+  }
+  for (const globalName of ['AgentProfiles', 'AgentStatus', 'CommandBar', 'WorkspaceTasks']) {
+    assert.ok(js.includes(`const ${globalName} =`), `missing ${globalName}`);
+  }
 });
 
 test('one animation loop; resume resamples time and manual pan cancels follow without polling resets', async () => {

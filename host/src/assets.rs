@@ -3,6 +3,8 @@
 pub const JS: &[u8] = concat!(
     include_str!("../../web/js/core.js"),
     include_str!("../../web/js/icons.js"),
+    include_str!("../../web/js/agent-profiles.js"),
+    include_str!("../../web/js/agent-status.js"),
     include_str!("../../web/js/accounts.js"),
     include_str!("../../web/js/chat.js"),
     include_str!("../../web/js/live.js"),
@@ -20,11 +22,17 @@ pub const JS: &[u8] = concat!(
     include_str!("../../web/js/office-furniture.js"),
     include_str!("../../web/js/office-audio.js"),
     include_str!("../../web/js/office-controls.js"),
+    include_str!("../../web/Office-Activity-V6/clock.js"),
+    "\n",
+    include_str!("../../web/Office-V7/player.js"),
+    "\n",
     include_str!("../../web/js/office-sprites.js"),
     include_str!("../../web/js/office-map.js"),
     include_str!("../../web/js/office-behavior.js"),
     include_str!("../../web/js/office-characters.js"),
+    include_str!("../../web/js/office-pet.js"),
     include_str!("../../web/js/office-renderer.js"),
+    include_str!("../../web/js/command-bar.js"),
     include_str!("../../web/js/office.js"),
     include_str!("../../web/js/start.js"),
 )
@@ -39,6 +47,7 @@ pub const CSS: &[u8] = concat!(
     include_str!("../../web/css/explore.css"),
     include_str!("../../web/css/office.css"),
     include_str!("../../web/css/crystal.css"),
+    include_str!("../../web/css/command-center.css"),
 )
 .as_bytes();
 
@@ -161,75 +170,102 @@ pub fn office_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
                 "../../web/Office-Casual-Animation-V4/assets/characters/agent-08-sami/portrait.png"
             ),
         ),
-        // Pack karakter V3 (dipertahankan untuk kompatibilitas)
-        "/Office-Casual-Characters-V3/manifest.json" => (
-            "application/json; charset=utf-8",
-            include_bytes!("../../web/Office-Casual-Characters-V3/manifest.json"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-01-kai.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-01-kai.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-02-maya.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-02-maya.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-03-raka.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-03-raka.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-04-mira.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-04-mira.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-05-nina.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-05-nina.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-06-arman.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-06-arman.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-07-luna.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-07-luna.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/runtime/agent-08-sami.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/runtime/agent-08-sami.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-01-kai.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-01-kai.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-02-maya.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-02-maya.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-03-raka.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-03-raka.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-04-mira.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-04-mira.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-05-nina.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-05-nina.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-06-arman.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-06-arman.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-07-luna.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-07-luna.png"),
-        ),
-        "/Office-Casual-Characters-V3/characters/master/agent-08-sami.png" => (
-            "image/png",
-            include_bytes!("../../web/Office-Casual-Characters-V3/characters/master/agent-08-sami.png"),
-        ),
+        // Pack animasi aktivitas V6 (atlas 8 kolom 32 frame per aktivitas + kucing 4 kolom)
+        "/Office-Activity-V6/manifest.json" => {
+            ("application/json; charset=utf-8", include_bytes!("../../web/Office-Activity-V6/manifest.json"))
+        }
+        "/Office-Activity-V6/clock.js" => {
+            ("text/javascript; charset=utf-8", include_bytes!("../../web/Office-Activity-V6/clock.js"))
+        }
+        "/Office-Activity-V6/assets/cat.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/cat.png"))
+        }
+        "/Office-Activity-V6/assets/agent-01-kai.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-01-kai.png"))
+        }
+        "/Office-Activity-V6/assets/agent-02-maya.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-02-maya.png"))
+        }
+        "/Office-Activity-V6/assets/agent-03-raka.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-03-raka.png"))
+        }
+        "/Office-Activity-V6/assets/agent-04-mira.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-04-mira.png"))
+        }
+        "/Office-Activity-V6/assets/agent-05-nina.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-05-nina.png"))
+        }
+        "/Office-Activity-V6/assets/agent-06-arman.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-06-arman.png"))
+        }
+        "/Office-Activity-V6/assets/agent-07-luna.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-07-luna.png"))
+        }
+        "/Office-Activity-V6/assets/agent-08-sami.png" => {
+            ("image/png", include_bytes!("../../web/Office-Activity-V6/assets/agent-08-sami.png"))
+        }
+        // Pack animasi Office V7 (16 halaman directional + 7 atlas channel TV + player)
+        "/Office-V7/manifest.json" => {
+            ("application/json; charset=utf-8", include_bytes!("../../web/Office-V7/manifest.json"))
+        }
+        "/Office-V7/player.js" => {
+            ("text/javascript; charset=utf-8", include_bytes!("../../web/Office-V7/player.js"))
+        }
+        "/Office-V7/agents/agent-01-kai-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-01-kai-0.png"))
+        }
+        "/Office-V7/agents/agent-01-kai-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-01-kai-1.png"))
+        }
+        "/Office-V7/agents/agent-02-maya-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-02-maya-0.png"))
+        }
+        "/Office-V7/agents/agent-02-maya-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-02-maya-1.png"))
+        }
+        "/Office-V7/agents/agent-03-raka-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-03-raka-0.png"))
+        }
+        "/Office-V7/agents/agent-03-raka-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-03-raka-1.png"))
+        }
+        "/Office-V7/agents/agent-04-mira-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-04-mira-0.png"))
+        }
+        "/Office-V7/agents/agent-04-mira-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-04-mira-1.png"))
+        }
+        "/Office-V7/agents/agent-05-nina-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-05-nina-0.png"))
+        }
+        "/Office-V7/agents/agent-05-nina-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-05-nina-1.png"))
+        }
+        "/Office-V7/agents/agent-06-arman-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-06-arman-0.png"))
+        }
+        "/Office-V7/agents/agent-06-arman-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-06-arman-1.png"))
+        }
+        "/Office-V7/agents/agent-07-luna-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-07-luna-0.png"))
+        }
+        "/Office-V7/agents/agent-07-luna-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-07-luna-1.png"))
+        }
+        "/Office-V7/agents/agent-08-sami-0.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-08-sami-0.png"))
+        }
+        "/Office-V7/agents/agent-08-sami-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V7/agents/agent-08-sami-1.png"))
+        }
+        "/Office-V7/tv/nature.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/nature.png")),
+        "/Office-V7/tv/aquarium.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/aquarium.png")),
+        "/Office-V7/tv/racing.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/racing.png")),
+        "/Office-V7/tv/football.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/football.png")),
+        "/Office-V7/tv/cartoon.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/cartoon.png")),
+        "/Office-V7/tv/night.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/night.png")),
+        "/Office-V7/tv/retro.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/retro.png")),
         _ => return None,
     })
 }

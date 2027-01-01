@@ -2,10 +2,12 @@
 const OfficeEnvironment = (() => {
   const key = 'mw_office_environment_v1';
   const defaults = {
-    time: 'auto', custom: '13:00', weather: 'clear', lighting: true, windows: true,
-    furniture: true, shadows: true, animation: true, scale: 1.3, speed: 1,
+    time: 'auto', custom: '13:00', weather: 'clear', lighting: true, lampsEnabled: true, nightIntensity: 1,
+    windows: true, furniture: true, shadows: true, animation: true, scale: 1.3, speed: 1,
     names: true, follow: false, autonomous: true, audio: false, volume: .25,
+    volAmbience: .7, volWeather: .7, volEffects: .7, volPet: .7,
     effects: true, ambience: 'office', quality: 'balanced',
+    petEnabled: true, petName: 'Mochi', petColor: 'ginger', petActivity: 1,
   };
   const phases = [
     [0, 'Night'], [300, 'Sunrise'], [420, 'Morning'], [660, 'Daylight'],
@@ -16,8 +18,13 @@ const OfficeEnvironment = (() => {
     time: ['auto', 'custom', ...Object.keys(previews)],
     weather: ['clear', 'cloudy', 'rain', 'storm', 'fog', 'auto'],
     ambience: ['office', 'rain', 'night', 'auto'], quality: ['low', 'balanced', 'high'],
+    petColor: ['ginger', 'tuxedo', 'cream', 'ash'],
   };
-  const limits = { scale: [.7, 1.8], speed: [.4, 2], volume: [0, 1] };
+  const limits = {
+    scale: [.7, 1.8], speed: [.4, 2], volume: [0, 1],
+    volAmbience: [0, 1], volWeather: [0, 1], volEffects: [0, 1], volPet: [0, 1],
+    nightIntensity: [.4, 1.4], petActivity: [.4, 2],
+  };
   function validate(input, base) {
     const result = { ...base };
     for (const name of Object.keys(defaults)) {
@@ -25,6 +32,11 @@ const OfficeEnvironment = (() => {
       if (typeof value !== typeof defaults[name]) continue;
       if (options[name] && !options[name].includes(value)) continue;
       if (name === 'custom' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) continue;
+      if (name === 'petName') {
+        const clean = value.trim().slice(0, 24);
+        if (clean) result[name] = clean;
+        continue;
+      }
       if (limits[name] && !(value >= limits[name][0] && value <= limits[name][1])) continue;
       result[name] = value;
     }

@@ -1,4 +1,4 @@
-﻿// Landscape-only furniture pass. Native pixel coordinates, after lighting and before actors.
+// Landscape-only furniture pass. Native pixel coordinates, after lighting and before actors.
 const OfficeFurniture = (() => {
   // Inside the bezels, in OfficeMap desk index order. The screen centres differ
   // from the chair centres, especially on the graphic studio's purple carpet.
@@ -108,7 +108,98 @@ const OfficeFurniture = (() => {
     }
   }
 
-  function games(ctx, arcade, consoleOn, t, light) {
+  // Interactive Smart TV state machine (OFF -> TURNING_ON -> WATCHING/GAMING -> TURNING_OFF -> OFF)
+  const WATCH_CHANNELS = ['nature', 'aquarium', 'night', 'football', 'cartoon'];
+  const GAME_CHANNELS = ['racing', 'retro'];
+  const TV_RECT = [1390, 138, 126, 53];
+  const tvState = {
+    state: 'OFF',
+    channel: null,
+    viewers: new Map(), // agentId -> 'watch' | 'game'
+    sessionMs: 0,
+    transitionSec: 0,
+    lastClock: null,
+    forcedChannel: null,
+  };
+
+  function pickTvChannel(mode, env) {
+    if (tvState.forcedChannel) return tvState.forcedChannel;
+    if (mode === 'game') {
+      return GAME_CHANNELS[Math.floor(Math.random() * GAME_CHANNELS.length)];
+    }
+    if ((env?.darkness || 0) >= 0.6 && Math.random() < 0.35) return 'night';
+    return WATCH_CHANNELS[Math.floor(Math.random() * WATCH_CHANNELS.length)];
+  }
+
+  function syncTv(characters, clock, env) {
+    const dt = tvState.lastClock === null ? 0.016 : Math.max(0, Math.min(0.25, clock - tvState.lastClock));
+    tvState.lastClock = clock;
+
+    const activeViewers = new Map();
+    for (const ch of characters || []) {
+      if (ch.animState !== 'seated_idle') continue;
+      const actType = ch.idlePlan?.activityType;
+      const group = ch.seatTarget?.furnitureGroup || ch.idlePlan?.object?.furnitureGroup;
+      if (group === 'f2_tv_lounge' || actType === 'watch_tv' || actType === 'play_console') {
+        const mode = (actType === 'play_console' || ch.v7Clip === 'controller') ? 'game' : 'watch';
+        activeViewers.set(ch.id || `v_${activeViewers.size}`, mode);
+      }
+    }
+    tvState.viewers = activeViewers;
+
+    const hasViewers = activeViewers.size > 0;
+    const anyGaming = [...activeViewers.values()].includes('game');
+    const desiredMode = anyGaming ? 'game' : 'watch';
+
+    if (hasViewers) {
+      if (tvState.state === 'OFF' || tvState.state === 'TURNING_OFF') {
+        tvState.state = env?.motion === false ? (desiredMode === 'game' ? 'GAMING' : 'WATCHING') : 'TURNING_ON';
+        tvState.transitionSec = env?.motion === false ? 0 : 0.35;
+        tvState.sessionMs = 0;
+        tvState.channel = pickTvChannel(desiredMode, env);
+        if (typeof OfficeSprites !== 'undefined') OfficeSprites.ensureV7TvAtlas?.(tvState.channel);
+      } else {
+        // Switch channel only if mode changes between watch <-> game (never cycle randomly mid-session!)
+        const isGameCh = GAME_CHANNELS.includes(tvState.channel);
+        if ((desiredMode === 'game' && !isGameCh) || (desiredMode === 'watch' && isGameCh)) {
+          tvState.channel = pickTvChannel(desiredMode, env);
+          if (typeof OfficeSprites !== 'undefined') OfficeSprites.ensureV7TvAtlas?.(tvState.channel);
+        }
+        if (tvState.state === 'TURNING_ON') {
+          if (env?.motion === false) {
+            tvState.transitionSec = 0;
+            tvState.state = desiredMode === 'game' ? 'GAMING' : 'WATCHING';
+          } else {
+            tvState.transitionSec -= dt;
+            if (tvState.transitionSec <= 0) tvState.state = desiredMode === 'game' ? 'GAMING' : 'WATCHING';
+          }
+        } else {
+          tvState.state = desiredMode === 'game' ? 'GAMING' : 'WATCHING';
+        }
+      }
+      if (env?.motion !== false) tvState.sessionMs += dt * 1000;
+    } else if (tvState.state !== 'OFF') {
+      if (env?.motion === false) {
+        tvState.state = 'OFF';
+        tvState.channel = null;
+        tvState.sessionMs = 0;
+        tvState.transitionSec = 0;
+      } else if (tvState.state !== 'TURNING_OFF') {
+        tvState.state = 'TURNING_OFF';
+        tvState.transitionSec = 0.25;
+      } else {
+        tvState.transitionSec -= dt;
+        if (tvState.transitionSec <= 0) {
+          tvState.state = 'OFF';
+          tvState.channel = null;
+          tvState.sessionMs = 0;
+        }
+      }
+    }
+    return tvState;
+  }
+
+  function games(ctx, arcade, tv, t, light, env) {
     // Native arcade marquee and inset CRT. A tiny two-paddle attract loop.
     const phase = t * (arcade ? 2.6 : 1.2);
     const hue = Math.sin(phase) > 0 ? '#ff8cbc' : '#76ebff';
@@ -121,25 +212,78 @@ const OfficeFurniture = (() => {
     pixel(ctx, '#ff9fbe', .94, 1544, 766 + Math.sin(phase * 1.6 - .3) * 6, 2, 6);
     pixel(ctx, '#ffed98', 1, 1516 + travel * 26, ballY, 2, 2);
 
-    // Keep the TV's landscape: drifting pixel clouds, reflected scan and
-    // an extra player sprite crossing the terrain during a console session.
-    const pulse = .5 + .5 * Math.sin(t * 1.7);
-    glow(ctx, 1453, 164, 94, '#80ccff', light * (consoleOn ? .46 : .22 + pulse * .06));
-    pixel(ctx, '#84cfff', consoleOn ? .21 : .07 + pulse * .04, 1390, 137, 126, 54);
-    for (let i = 0; i < 3; i++) {
-      const p = (t * .032 + i / 3) % 1;
-      const alpha = .65 * Math.sin(p * Math.PI);
-      pixel(ctx, '#fff7db', alpha, 1391 + p * 108, 144 + i * 5, 15, 2);
-      pixel(ctx, '#fff7db', alpha, 1395 + p * 108, 142 + i * 5, 7, 2);
+    // Interactive Smart TV V7: strictly clipped inside bezel [1390, 138, 126, 53].
+    const v7m = typeof OfficeSprites !== 'undefined' ? OfficeSprites.getV7Manifest?.() : null;
+    const [tx, ty, tw, th] = v7m?.tv?.rect || TV_RECT;
+    const tvActive = tv.state !== 'OFF';
+    const tvPower = !tvActive ? 0
+      : tv.state === 'TURNING_ON' ? Math.max(0.25, 1 - tv.transitionSec / 0.35)
+      : tv.state === 'TURNING_OFF' ? Math.max(0, tv.transitionSec / 0.25)
+      : 1;
+
+    if (!tvActive) {
+      // TV OFF: clean dark glass inside bezel, zero active channel rendering.
+      pixel(ctx, '#111524', 0.94, tx, ty, tw, th);
+      pixel(ctx, '#26324d', 0.22, tx + 4, ty + 3, tw - 24, 2);
+      return;
     }
-    if (consoleOn) {
-      const x = 1400 + (t * 17) % 101;
-      const y = 178 - Math.abs(Math.sin(t * 2)) * 9;
-      pixel(ctx, '#253965', .95, x, y, 8, 8);
-      pixel(ctx, '#ffcc61', 1, x + 1, y + 1, 6, 4);
-      pixel(ctx, '#ffffff', 1, x + 5, y + 2, 2, 2);
+
+    // Soft localized glow from active TV screen (especially cozy at night).
+    const glowTint = tv.state === 'GAMING' ? '#7dd3fc' : '#93c5fd';
+    glow(ctx, tx + tw / 2, ty + th / 2 + 10, 96, glowTint, light * 0.44 * tvPower);
+
+    const atlas = tv.channel && typeof OfficeSprites !== 'undefined'
+      ? OfficeSprites.getV7TvAtlas?.(tv.channel)
+      : null;
+    const elapsedMs = env?.motion === false ? 0 : (tv.sessionMs || t * 1000);
+
+    if (atlas && v7m && typeof OfficeV7 !== 'undefined' && typeof ctx.drawImage === 'function') {
+      ctx.save();
+      if (typeof ctx.beginPath === 'function' && typeof ctx.rect === 'function' && typeof ctx.clip === 'function') {
+        ctx.beginPath();
+        ctx.rect(tx, ty, tw, th);
+        ctx.clip();
+      }
+      ctx.globalAlpha = tvPower;
+      OfficeV7.screen(ctx, v7m, atlas, elapsedMs);
+      ctx.restore();
+    } else {
+      // Clean pixel fallback while channel atlas decodes or in headless unit tests.
+      pixel(ctx, '#111524', 0.95, tx, ty, tw, th);
+      pixel(ctx, tv.state === 'GAMING' ? '#38bdf8' : '#84cfff', 0.32 * tvPower, tx + 2, ty + 2, tw - 4, th - 4);
+      const px = tx + 8 + Math.floor((elapsedMs * 0.025) % Math.max(1, tw - 26));
+      pixel(ctx, '#fff7db', 0.85 * tvPower, px, ty + 14, 14, 3);
+      if (tv.state === 'GAMING') {
+        const py = ty + 34 - Math.abs(Math.sin(t * 2.2)) * 10;
+        pixel(ctx, '#ffcc61', 0.95 * tvPower, tx + 14 + (t * 22) % (tw - 30), py, 6, 5);
+      }
     }
-    pixel(ctx, '#d6faff', .13, 1390, 137 + Math.floor(t * 10) % 54, 126);
+    pixel(ctx, '#d6faff', 0.11 * tvPower, tx, ty + Math.floor(t * 10) % th, tw, 1);
+  }
+
+  function wallClock(ctx, minutes, dark) {
+    if (!Number.isFinite(minutes)) return;
+    // Pixel-crisp wall clock mounted cleanly on the Floor 2 upper wall pillar.
+    const cx = 1049, cy = 96;
+    const faceAlpha = 1 - dark * 0.22;
+    pixel(ctx, '#4f3524', 0.95, cx - 8, cy - 8, 16, 16);
+    pixel(ctx, '#7c573c', 0.95, cx - 7, cy - 7, 14, 14);
+    pixel(ctx, '#f8f2df', faceAlpha, cx - 6, cy - 6, 12, 12);
+    // Cardinal tick pixels
+    pixel(ctx, '#4b3b2c', 0.85, cx, cy - 5, 1, 1);
+    pixel(ctx, '#4b3b2c', 0.85, cx + 4, cy, 1, 1);
+    pixel(ctx, '#4b3b2c', 0.85, cx, cy + 4, 1, 1);
+    pixel(ctx, '#4b3b2c', 0.85, cx - 5, cy, 1, 1);
+    const hrs = ((minutes / 60) % 12) * (Math.PI / 6) - Math.PI / 2;
+    const mins = ((minutes % 60) / 60) * (Math.PI * 2) - Math.PI / 2;
+    // Draw stepped pixel hands (hour = 3px, minute = 4.5px)
+    for (let s = 1; s <= 3; s++) {
+      pixel(ctx, '#241b16', 0.95, cx + Math.cos(hrs) * s, cy + Math.sin(hrs) * s, 1, 1);
+    }
+    for (let s = 1; s <= 4; s++) {
+      pixel(ctx, '#513c2f', 0.9, cx + Math.cos(mins) * s, cy + Math.sin(mins) * s, 1, 1);
+    }
+    pixel(ctx, '#c94a38', 0.95, cx, cy, 1, 1);
   }
 
   function draw(ctx, map, characters, activeDesks, env, clock, mapImg) {
@@ -151,16 +295,16 @@ const OfficeFurniture = (() => {
     const lighting = env.prefs?.lighting !== false;
     const dark = lighting ? env.darkness || 0 : 0;
     const light = lighting ? .48 + .52 * dark : 0;
-    let brewer, arcade = false, consoleOn = false;
+    let brewer, arcade = false;
     for (const ch of characters || []) {
       // A reservation is made before walking; don't start machines en route.
       if (ch.animState !== 'idle' && ch.animState !== 'seated_idle') continue;
       switch (ch.idlePlan?.activityType) {
         case 'make_coffee': brewer = ch; break;
         case 'play_arcade': arcade = true; break;
-        case 'play_console': consoleOn = true; break;
       }
     }
+    const tv = syncTv(characters, clock, env);
     ctx.save();
     try {
       plants(ctx, t, dark, low);
@@ -168,11 +312,40 @@ const OfficeFurniture = (() => {
       for (let i = 0; i < monitors.length; i++) {
         workstation(ctx, i, activeDesks?.has(i), t, light, dark);
       }
-      games(ctx, arcade, consoleOn, t, light);
+      games(ctx, arcade, tv, t, light, env);
+      wallClock(ctx, env.minutes, dark);
     } finally {
       ctx.restore();
     }
   }
 
-  return { draw };
+  const tv = {
+    getState: () => ({
+      state: tvState.state,
+      channel: tvState.channel,
+      viewers: [...tvState.viewers.keys()],
+      viewerCount: tvState.viewers.size,
+      sessionMs: tvState.sessionMs,
+    }),
+    setChannel: (ch) => {
+      tvState.forcedChannel = ch || null;
+      if (ch && tvState.state !== 'OFF') {
+        tvState.channel = ch;
+        if (typeof OfficeSprites !== 'undefined') OfficeSprites.ensureV7TvAtlas?.(ch);
+      }
+    },
+    reset: () => {
+      tvState.state = 'OFF';
+      tvState.channel = null;
+      tvState.viewers.clear();
+      tvState.sessionMs = 0;
+      tvState.transitionSec = 0;
+      tvState.lastClock = null;
+      tvState.forcedChannel = null;
+    },
+    WATCH_CHANNELS,
+    GAME_CHANNELS,
+  };
+
+  return { draw, tv };
 })();

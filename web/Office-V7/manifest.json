@@ -1,0 +1,370 @@
+{
+  "version": 7,
+  "cell": [
+    96,
+    144
+  ],
+  "columns": 8,
+  "files": {
+    "agent-01-kai": [
+      "agents/agent-01-kai-0.png",
+      "agents/agent-01-kai-1.png"
+    ],
+    "agent-02-maya": [
+      "agents/agent-02-maya-0.png",
+      "agents/agent-02-maya-1.png"
+    ],
+    "agent-03-raka": [
+      "agents/agent-03-raka-0.png",
+      "agents/agent-03-raka-1.png"
+    ],
+    "agent-04-mira": [
+      "agents/agent-04-mira-0.png",
+      "agents/agent-04-mira-1.png"
+    ],
+    "agent-05-nina": [
+      "agents/agent-05-nina-0.png",
+      "agents/agent-05-nina-1.png"
+    ],
+    "agent-06-arman": [
+      "agents/agent-06-arman-0.png",
+      "agents/agent-06-arman-1.png"
+    ],
+    "agent-07-luna": [
+      "agents/agent-07-luna-0.png",
+      "agents/agent-07-luna-1.png"
+    ],
+    "agent-08-sami": [
+      "agents/agent-08-sami-0.png",
+      "agents/agent-08-sami-1.png"
+    ]
+  },
+  "clips": {
+    "sitBack": {
+      "start": 0,
+      "count": 18,
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "watchTV": {
+      "start": 24,
+      "count": 32,
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "recline": {
+      "start": 56,
+      "count": 32,
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "controller": {
+      "start": 88,
+      "count": 32,
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "sitSide": {
+      "start": 120,
+      "count": 18,
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "loungeSide": {
+      "start": 144,
+      "count": 32,
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "sipSide": {
+      "start": 176,
+      "count": 32,
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "carryCup": {
+      "start": 208,
+      "count": 16,
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        48,
+        138
+      ]
+    },
+    "arcade": {
+      "start": 224,
+      "count": 32,
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        48,
+        138
+      ]
+    },
+    "foosball": {
+      "start": 256,
+      "count": 32,
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        48,
+        138
+      ]
+    },
+    "barCoffee": {
+      "start": 288,
+      "count": 32,
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "wave": {
+      "start": 320,
+      "count": 24,
+      "fps": 16,
+      "loop": false,
+      "anchor": [
+        48,
+        138
+      ]
+    },
+    "sitFront": {
+      "start": 344,
+      "count": 18,
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "loungeFront": {
+      "start": 368,
+      "count": 32,
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        48,
+        108
+      ]
+    },
+    "standBack": {
+      "start": 0,
+      "count": 18,
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        48,
+        108
+      ],
+      "reverse": true
+    },
+    "standSide": {
+      "start": 120,
+      "count": 18,
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        48,
+        108
+      ],
+      "reverse": true
+    },
+    "standFront": {
+      "start": 344,
+      "count": 18,
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        48,
+        108
+      ],
+      "reverse": true
+    }
+  },
+  "tv": {
+    "cell": [
+      128,
+      54
+    ],
+    "columns": 6,
+    "frames": 48,
+    "fps": 12,
+    "files": {
+      "nature": "tv/nature.png",
+      "aquarium": "tv/aquarium.png",
+      "racing": "tv/racing.png",
+      "football": "tv/football.png",
+      "cartoon": "tv/cartoon.png",
+      "night": "tv/night.png",
+      "retro": "tv/retro.png"
+    },
+    "rect": [
+      1390,
+      138,
+      126,
+      53
+    ]
+  },
+  "seats": [
+    {
+      "name": "tvPurple",
+      "hip": [
+        1384,
+        289
+      ],
+      "floor": 2,
+      "facing": "back"
+    },
+    {
+      "name": "tvGreen",
+      "hip": [
+        1546,
+        289
+      ],
+      "floor": 2,
+      "facing": "back"
+    },
+    {
+      "name": "libraryA",
+      "hip": [
+        211,
+        249
+      ],
+      "floor": 2,
+      "facing": "front"
+    },
+    {
+      "name": "libraryB",
+      "hip": [
+        287,
+        249
+      ],
+      "floor": 2,
+      "facing": "front"
+    },
+    {
+      "name": "teaLeft",
+      "hip": [
+        468,
+        258
+      ],
+      "floor": 2,
+      "facing": "right"
+    },
+    {
+      "name": "teaRight",
+      "hip": [
+        565,
+        258
+      ],
+      "floor": 2,
+      "facing": "left"
+    },
+    {
+      "name": "bar1",
+      "hip": [
+        201,
+        654
+      ],
+      "floor": 1,
+      "facing": "back"
+    },
+    {
+      "name": "bar2",
+      "hip": [
+        243,
+        654
+      ],
+      "floor": 1,
+      "facing": "back"
+    },
+    {
+      "name": "bar3",
+      "hip": [
+        284,
+        654
+      ],
+      "floor": 1,
+      "facing": "back"
+    },
+    {
+      "name": "sofaA",
+      "hip": [
+        449,
+        854
+      ],
+      "floor": 1,
+      "facing": "front"
+    },
+    {
+      "name": "sofaB",
+      "hip": [
+        525,
+        854
+      ],
+      "floor": 1,
+      "facing": "front"
+    },
+    {
+      "name": "lowerChair",
+      "hip": [
+        618,
+        876
+      ],
+      "floor": 1,
+      "facing": "left"
+    },
+    {
+      "name": "gameOrange",
+      "hip": [
+        1444,
+        849
+      ],
+      "floor": 1,
+      "facing": "right"
+    },
+    {
+      "name": "gameGreen",
+      "hip": [
+        1547,
+        878
+      ],
+      "floor": 1,
+      "facing": "left"
+    }
+  ],
+  "framesPerPage": 200
+}

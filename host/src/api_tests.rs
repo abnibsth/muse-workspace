@@ -1335,17 +1335,37 @@ async fn account_character_appearance_is_persisted_and_validated() {
         assert_eq!(c.get(&portrait).await.status, 200, "missing {portrait}");
     }
 
-    // Kompatibilitas rute V3 tetap terjaga.
-    let manifest = c.get("/Office-Casual-Characters-V3/manifest.json").await;
-    assert_eq!(manifest.status, 200);
-    let parsed = manifest.json();
-    let chars = parsed["characters"].as_array().expect("daftar karakter manifest");
-    assert_eq!(chars.len(), 8);
-    for ch in chars {
-        let runtime = format!("/Office-Casual-Characters-V3/{}", ch["runtime"].as_str().unwrap());
-        let master = format!("/Office-Casual-Characters-V3/{}", ch["master"].as_str().unwrap());
-        assert_eq!(c.get(&runtime).await.status, 200, "missing {runtime}");
-        assert_eq!(c.get(&master).await.status, 200, "missing {master}");
+    // Pastikan seluruh aset Office Activity Animation V6 (8 karakter + kucing + manifest + clock) tersedia.
+    let manifest_v6 = c.get("/Office-Activity-V6/manifest.json").await;
+    assert_eq!(manifest_v6.status, 200);
+    assert_eq!(c.get("/Office-Activity-V6/clock.js").await.status, 200);
+    assert_eq!(c.get("/Office-Activity-V6/assets/cat.png").await.status, 200);
+    let parsed_v6 = manifest_v6.json();
+    let files_v6 = parsed_v6["agents"]["files"].as_object().expect("daftar file manifest V6");
+    assert_eq!(files_v6.len(), 8);
+    for (_, rel) in files_v6 {
+        let route = format!("/Office-Activity-V6/{}", rel.as_str().unwrap());
+        assert_eq!(c.get(&route).await.status, 200, "missing {route}");
+    }
+
+    // Pastikan seluruh aset runtime Office V7 (16 halaman agen + 7 channel TV + manifest + player) tersedia.
+    let manifest_v7 = c.get("/Office-V7/manifest.json").await;
+    assert_eq!(manifest_v7.status, 200);
+    assert_eq!(c.get("/Office-V7/player.js").await.status, 200);
+    let parsed_v7 = manifest_v7.json();
+    let files_v7 = parsed_v7["files"].as_object().expect("daftar file manifest V7");
+    assert_eq!(files_v7.len(), 8);
+    for (_, pages) in files_v7 {
+        for page in pages.as_array().unwrap() {
+            let route = format!("/Office-V7/{}", page.as_str().unwrap());
+            assert_eq!(c.get(&route).await.status, 200, "missing {route}");
+        }
+    }
+    let tv_v7 = parsed_v7["tv"]["files"].as_object().expect("daftar channel TV manifest V7");
+    assert_eq!(tv_v7.len(), 7);
+    for (_, rel) in tv_v7 {
+        let route = format!("/Office-V7/{}", rel.as_str().unwrap());
+        assert_eq!(c.get(&route).await.status, 200, "missing {route}");
     }
 }
 
@@ -1457,4 +1477,137 @@ async fn desktop_and_web_launch_do_not_cancel_phone_pairing() {
         assert_eq!(c.post("/api/pair", body).await.status, StatusCode::FORBIDDEN);
     }
     assert_eq!(c.post("/api/pair", json!({"code":phone,"name":"HP"})).await.status, 200);
+}
+
+#[tokio::test]
+async fn account_profile_persists_and_rejects_invalid_payloads() {
+    let c = Client::new().await;
+    let id = c.add("Kiro").await;
+    let path = format!("/api/accounts/{id}");
+    let profile = json!({
+        "role": "Content Researcher",
+        "skills": ["Riset", "Trend"],
+        "personality": "focused",
+        "workspace": { "deskIndex": 2, "floorId": "floor-1" },
+        "instructions": { "includeInCommands": true, "tone": "Ringkas" }
+    });
+    let res = c.call("PATCH", &path, Some(json!({ "profile": profile }))).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json()["profile"]["role"], "Content Researcher");
+
+    let state = c.get("/api/state").await.json();
+    assert_eq!(state["accounts"][0]["profile"]["personality"], "focused");
+
+    // Non-object or oversized profile must be rejected.
+    let bad_type = c.call("PATCH", &path, Some(json!({ "profile": "bukan-objek" }))).await;
+    assert_eq!(bad_type.status, StatusCode::BAD_REQUEST);
+    let huge = c.call("PATCH", &path, Some(json!({ "profile": { "bio": "x".repeat(20_000) } }))).await;
+    assert_eq!(huge.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn send_chat_supports_optional_attachments_and_validates_files() {
+    let c = Client::new().await;
+    let id = c.add("Nara").await;
+    let path = format!("/api/accounts/{id}/chat");
+    let ok = c
+        .post(
+            &path,
+            json!({
+                "text": "Ringkas lampiran ini",
+                "files": [{ "name": "brief.txt", "type": "text/plain", "data": "SGVsbG8=" }]
+            }),
+        )
+        .await;
+    assert_eq!(ok.status, 200);
+
+    let bad = c
+        .post(
+            &path,
+            json!({
+                "text": "Coba kirim",
+                "files": [{ "name": "../hack.txt", "type": "text/plain", "data": "SGVsbG8=" }]
+            }),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad.json()["error"], "berkas_tidak_sah");
+}
+
+#[tokio::test]
+async fn team_workspace_persists_project_supports_direct_sequential_and_quota_bounded_discussion() {
+    let c = Client::new().await;
+    let kiro = c.add("Kiro").await;
+    let nara = c.add("Nara").await;
+
+    // Buat Team Workspace dengan tujuan proyek, dokumen bersama, tugas, dan batas kuota diskusi.
+    let created = c
+        .post(
+            "/api/groups",
+            json!({
+                "name": "Tim Konten",
+                "mode": "parallel",
+                "members": [kiro, nara],
+                "roles": { (&kiro): "Content Researcher", (&nara): "Copywriter" },
+                "goal": "Produksi 3 konsep konten teknologi",
+                "instructions": "Fokus pada contoh praktis",
+                "shared_context": true,
+                "max_discussion_rounds": 2,
+                "quota_limit_percent": 15,
+                "documents": [{ "title": "Brief", "content": "Audiens developer", "shared": true }],
+                "tasks": [{ "title": "Riset tren", "assignee_id": kiro, "status": "queued" }]
+            }),
+        )
+        .await;
+    assert_eq!(created.status, 200);
+    let gid = created.json()["id"].as_str().unwrap().to_string();
+    assert_eq!(created.json()["goal"], "Produksi 3 konsep konten teknologi");
+    assert_eq!(created.json()["documents"][0]["title"], "Brief");
+    assert_eq!(created.json()["tasks"][0]["title"], "Riset tren");
+
+    // DIRECT: hanya Kiro yang menerima tugas.
+    let direct = c
+        .post(
+            &format!("/api/groups/{gid}/send"),
+            json!({ "text": "Riset 3 topik AI", "to": [kiro], "delivery_mode": "direct" }),
+        )
+        .await;
+    assert_eq!(direct.status, 200);
+    let msgs = settled(&c, &gid).await;
+    assert_eq!(msgs.len(), 2);
+    assert_eq!(msgs[0]["delivery_mode"], "direct");
+    assert_eq!(msgs[1]["account_id"], kiro);
+
+    // SEQUENTIAL + reply_to: Kiro lalu Nara menerima hasil sebelumnya.
+    let reply_id = msgs[1]["id"].as_str().unwrap().to_string();
+    let seq = c
+        .post(
+            &format!("/api/groups/{gid}/send"),
+            json!({
+                "text": "Buat naskah dari riset",
+                "delivery_mode": "sequential",
+                "reply_to": reply_id,
+                "attachments": ["brief.md"]
+            }),
+        )
+        .await;
+    assert_eq!(seq.status, 200);
+    let msgs2 = settled(&c, &gid).await;
+    assert_eq!(msgs2[2]["delivery_mode"], "sequential");
+    assert_eq!(msgs2[2]["reply_to"], reply_id);
+    assert_eq!(msgs2[2]["attachments"][0], "brief.md");
+
+    // Set kuota Nara ke 90% terpakai (sisa 10% <= batas 15%) -> diskusi melewati Nara dengan batas_kuota_diskusi.
+    c.app
+        .update(|d| {
+            if let Some(a) = d.accounts.iter_mut().find(|a| a.id == nara) {
+                a.quota = Some(muse_core::model::Quota { plan_used_percent: Some(90), ..Default::default() });
+            }
+            Ok(())
+        })
+        .unwrap();
+    let disc = c.post(&format!("/api/groups/{gid}/discuss"), json!({ "rounds": 2 })).await;
+    assert_eq!(disc.status, 200);
+    let msgs3 = settled(&c, &gid).await;
+    assert!(msgs3.iter().any(|m| m["account_id"] == nara && m["error"] == "batas_kuota_diskusi"));
 }

@@ -45,8 +45,9 @@ const OfficeControls = (() => {
       if (field.type === 'checkbox') field.checked = value;
       else if (field.value !== String(value)) field.value = value;
       if (field.type === 'range') {
-        const text = key === 'volume' ? `${Math.round(value * 100)}%` : `${value}×`;
-        field.nextElementSibling.textContent = text;
+        const isPct = key === 'volume' || key === 'nightIntensity' || key.startsWith('vol');
+        const text = isPct ? `${Math.round(value * 100)}%` : `${value}×`;
+        if (field.nextElementSibling) field.nextElementSibling.textContent = text;
         field.setAttribute('aria-valuetext', text);
       }
     }

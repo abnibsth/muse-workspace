@@ -8,7 +8,129 @@ const OfficeSprites = (() => {
   const LEGACY_FALLBACK_MAP_URL = '/office-map.jpg';
   const PACK_BASE = '/Office-Casual-Animation-V4';
   const MANIFEST_URL = `${PACK_BASE}/manifest.json`;
+  const V6_BASE = '/Office-Activity-V6';
+  const V6_MANIFEST_URL = `${V6_BASE}/manifest.json`;
+  const V7_BASE = '/Office-V7';
+  const V7_MANIFEST_URL = `${V7_BASE}/manifest.json`;
   const DISPLAY_SCALE = 0.36;
+
+  // Fallback identik dengan web/Office-V7/manifest.json (16 halaman directional + 7 channel TV).
+  const DEFAULT_V7_MANIFEST = {
+    version: 7,
+    cell: [96, 144],
+    columns: 8,
+    framesPerPage: 200,
+    files: {
+      'agent-01-kai': ['agents/agent-01-kai-0.png', 'agents/agent-01-kai-1.png'],
+      'agent-02-maya': ['agents/agent-02-maya-0.png', 'agents/agent-02-maya-1.png'],
+      'agent-03-raka': ['agents/agent-03-raka-0.png', 'agents/agent-03-raka-1.png'],
+      'agent-04-mira': ['agents/agent-04-mira-0.png', 'agents/agent-04-mira-1.png'],
+      'agent-05-nina': ['agents/agent-05-nina-0.png', 'agents/agent-05-nina-1.png'],
+      'agent-06-arman': ['agents/agent-06-arman-0.png', 'agents/agent-06-arman-1.png'],
+      'agent-07-luna': ['agents/agent-07-luna-0.png', 'agents/agent-07-luna-1.png'],
+      'agent-08-sami': ['agents/agent-08-sami-0.png', 'agents/agent-08-sami-1.png'],
+    },
+    clips: {
+      sitBack: { start: 0, count: 18, fps: 24, loop: false, anchor: [48, 108] },
+      watchTV: { start: 24, count: 32, fps: 10, loop: true, anchor: [48, 108] },
+      recline: { start: 56, count: 32, fps: 10, loop: true, anchor: [48, 108] },
+      controller: { start: 88, count: 32, fps: 16, loop: true, anchor: [48, 108] },
+      sitSide: { start: 120, count: 18, fps: 24, loop: false, anchor: [48, 108] },
+      loungeSide: { start: 144, count: 32, fps: 10, loop: true, anchor: [48, 108] },
+      sipSide: { start: 176, count: 32, fps: 12, loop: true, anchor: [48, 108] },
+      carryCup: { start: 208, count: 16, fps: 16, loop: true, anchor: [48, 138] },
+      arcade: { start: 224, count: 32, fps: 16, loop: true, anchor: [48, 138] },
+      foosball: { start: 256, count: 32, fps: 16, loop: true, anchor: [48, 138] },
+      barCoffee: { start: 288, count: 32, fps: 12, loop: true, anchor: [48, 108] },
+      wave: { start: 320, count: 24, fps: 16, loop: false, anchor: [48, 138] },
+      sitFront: { start: 344, count: 18, fps: 24, loop: false, anchor: [48, 108] },
+      loungeFront: { start: 368, count: 32, fps: 10, loop: true, anchor: [48, 108] },
+      standBack: { start: 0, count: 18, fps: 24, loop: false, anchor: [48, 108], reverse: true },
+      standSide: { start: 120, count: 18, fps: 24, loop: false, anchor: [48, 108], reverse: true },
+      standFront: { start: 344, count: 18, fps: 24, loop: false, anchor: [48, 108], reverse: true },
+    },
+    tv: {
+      cell: [128, 54],
+      columns: 6,
+      frames: 48,
+      fps: 12,
+      files: {
+        nature: 'tv/nature.png',
+        aquarium: 'tv/aquarium.png',
+        racing: 'tv/racing.png',
+        football: 'tv/football.png',
+        cartoon: 'tv/cartoon.png',
+        night: 'tv/night.png',
+        retro: 'tv/retro.png',
+      },
+      rect: [1390, 138, 126, 53],
+    },
+    seats: [
+      { name: 'tvPurple', hip: [1384, 289], floor: 2, facing: 'back' },
+      { name: 'tvGreen', hip: [1546, 289], floor: 2, facing: 'back' },
+      { name: 'libraryA', hip: [211, 249], floor: 2, facing: 'front' },
+      { name: 'libraryB', hip: [287, 249], floor: 2, facing: 'front' },
+      { name: 'teaLeft', hip: [468, 258], floor: 2, facing: 'right' },
+      { name: 'teaRight', hip: [565, 258], floor: 2, facing: 'left' },
+      { name: 'bar1', hip: [201, 654], floor: 1, facing: 'back' },
+      { name: 'bar2', hip: [243, 654], floor: 1, facing: 'back' },
+      { name: 'bar3', hip: [284, 654], floor: 1, facing: 'back' },
+      { name: 'sofaA', hip: [449, 854], floor: 1, facing: 'front' },
+      { name: 'sofaB', hip: [525, 854], floor: 1, facing: 'front' },
+      { name: 'lowerChair', hip: [618, 876], floor: 1, facing: 'left' },
+      { name: 'gameOrange', hip: [1444, 849], floor: 1, facing: 'right' },
+      { name: 'gameGreen', hip: [1547, 878], floor: 1, facing: 'left' },
+    ],
+  };
+
+  function makeV6Range(start, count, ms, loop = true) {
+    return {
+      frames: Array.from({ length: count }, (_, i) => start + i),
+      durationsMs: Array.from({ length: count }, () => ms),
+      loop,
+    };
+  }
+
+  // Fallback identik dengan web/Office-Activity-V6/manifest.json (agen 8 kolom 32 frame, kucing 4 kolom 16 frame).
+  const DEFAULT_V6_MANIFEST = {
+    version: 6,
+    agents: {
+      cell: [96, 144],
+      columns: 8,
+      anchor: [48, 138],
+      files: {
+        'agent-01-kai': 'assets/agent-01-kai.png',
+        'agent-02-maya': 'assets/agent-02-maya.png',
+        'agent-03-raka': 'assets/agent-03-raka.png',
+        'agent-04-mira': 'assets/agent-04-mira.png',
+        'agent-05-nina': 'assets/agent-05-nina.png',
+        'agent-06-arman': 'assets/agent-06-arman.png',
+        'agent-07-luna': 'assets/agent-07-luna.png',
+        'agent-08-sami': 'assets/agent-08-sami.png',
+      },
+      clips: {
+        coffee: makeV6Range(0, 32, 92, true),
+        read: makeV6Range(32, 32, 95, true),
+        phone: makeV6Range(64, 32, 72, true),
+        relax: makeV6Range(96, 32, 114, true),
+        yawn: makeV6Range(128, 32, 90, false),
+        game: makeV6Range(160, 32, 65, true),
+        pet: makeV6Range(192, 32, 93, true),
+      },
+    },
+    cat: {
+      cell: [64, 64],
+      columns: 4,
+      anchor: [32, 59],
+      files: { cat: 'assets/cat.png' },
+      clips: {
+        walk: { frames: [0, 1, 2, 3], durationsMs: [130, 130, 130, 130], loop: true },
+        sit: { frames: [4, 5, 6, 7], durationsMs: [650, 350, 350, 650], loop: true },
+        sleep: { frames: [8, 9, 10, 11], durationsMs: [850, 850, 850, 850], loop: true },
+        play: { frames: [12, 13, 14, 15], durationsMs: [500, 230, 210, 330], loop: true },
+      },
+    },
+  };
 
   const STATES = Object.freeze({
     IDLE: 'idle',
@@ -107,11 +229,163 @@ const OfficeSprites = (() => {
   }
 
   let manifest = DEFAULT_MANIFEST;
+  let v6Manifest = DEFAULT_V6_MANIFEST;
+  let v7Manifest = DEFAULT_V7_MANIFEST;
   let mapImage = null;
   let mapReady = false;
   let fallbackStep = 0;
-  const sheetImages = new Map(); // id -> HTMLImageElement (spritesheet.png)
+  const sheetImages = new Map(); // id -> HTMLImageElement (V4 spritesheet.png)
+  const v6SheetImages = new Map(); // id -> HTMLImageElement (V6 lazy-loaded atlas)
+  const v7AgentPages = new Map(); // id -> [img0, img1] (V7 lazy-loaded 2-page atlas)
+  const v7TvImages = new Map(); // channel -> HTMLImageElement (V7 lazy-loaded TV atlas)
+  let v6CatImage = null;
   const listeners = new Set();
+
+  function resolveV7Path(rel) {
+    if (!rel) return '';
+    if (rel.startsWith('/') || rel.startsWith('http') || rel.startsWith('file:')) return rel;
+    return `${V7_BASE}/${rel.replace(/^\.?\//, '')}`;
+  }
+
+  function ensureV7Pages(spriteId) {
+    const meta = getCharacterMeta(spriteId);
+    const id = meta?.id;
+    if (!id) return null;
+    if (v7AgentPages.has(id)) return v7AgentPages.get(id);
+    const rels = v7Manifest?.files?.[id];
+    if (!Array.isArray(rels) || rels.length < 2) return null;
+    const pages = rels.map((rel) => loadImage(resolveV7Path(rel), (_, ok) => {
+      if (ok) notifyReady();
+    }));
+    if (pages.every(Boolean)) {
+      v7AgentPages.set(id, pages);
+      return pages;
+    }
+    return null;
+  }
+
+  function hasV7Pages(spriteId) {
+    const meta = getCharacterMeta(spriteId);
+    return Boolean(meta?.id && v7AgentPages.has(meta.id));
+  }
+
+  function getV7Pages(spriteId) {
+    const pages = ensureV7Pages(spriteId);
+    if (!pages || pages.length < 2) return null;
+    return pages.every((img) => img && img.complete && img.naturalWidth > 0) ? pages : null;
+  }
+
+  function pruneV7Pages(activeSpriteIds) {
+    const keep = new Set(activeSpriteIds || []);
+    for (const id of [...v7AgentPages.keys()]) {
+      if (!keep.has(id)) v7AgentPages.delete(id);
+    }
+  }
+
+  function ensureV7TvAtlas(channel) {
+    const rel = v7Manifest?.tv?.files?.[channel];
+    if (!rel) return null;
+    if (v7TvImages.has(channel)) return v7TvImages.get(channel);
+    const img = loadImage(resolveV7Path(rel), (_, ok) => {
+      if (ok) notifyReady();
+    });
+    if (img) v7TvImages.set(channel, img);
+    return img;
+  }
+
+  function getV7TvAtlas(channel) {
+    if (!channel) return null;
+    const img = ensureV7TvAtlas(channel);
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  function getV7ClipDurationMs(clipName) {
+    const clip = v7Manifest?.clips?.[clipName];
+    if (!clip || !clip.count || !clip.fps) return 750;
+    return (clip.count * 1000) / clip.fps;
+  }
+
+  function setV7Manifest(next) {
+    if (!next?.clips || !next?.files) return;
+    v7Manifest = next;
+    notifyReady();
+  }
+
+  function resolveV6Path(rel) {
+    if (!rel) return '';
+    if (rel.startsWith('/') || rel.startsWith('http') || rel.startsWith('file:')) return rel;
+    return `${V6_BASE}/${rel.replace(/^\.?\//, '')}`;
+  }
+
+  function ensureV6Atlas(spriteId) {
+    const meta = getCharacterMeta(spriteId);
+    const id = meta?.id;
+    if (!id) return null;
+    if (v6SheetImages.has(id)) return v6SheetImages.get(id);
+    const rel = v6Manifest?.agents?.files?.[id];
+    if (!rel) return null;
+    const img = loadImage(resolveV6Path(rel), (_, ok) => {
+      if (ok) notifyReady();
+    });
+    if (img) v6SheetImages.set(id, img);
+    return img;
+  }
+
+  function getV6AtlasImage(spriteId) {
+    const img = ensureV6Atlas(spriteId);
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  function hasV6Atlas(spriteId) {
+    const meta = getCharacterMeta(spriteId);
+    return Boolean(meta?.id && v6SheetImages.has(meta.id));
+  }
+
+  function pruneV6Atlases(activeSpriteIds) {
+    const keep = new Set(activeSpriteIds || []);
+    for (const id of [...v6SheetImages.keys()]) {
+      if (!keep.has(id)) v6SheetImages.delete(id);
+    }
+  }
+
+  function ensureV6CatAtlas() {
+    if (v6CatImage) return v6CatImage;
+    const rel = v6Manifest?.cat?.files?.cat || 'assets/cat.png';
+    v6CatImage = loadImage(resolveV6Path(rel), (_, ok) => {
+      if (ok) notifyReady();
+    });
+    return v6CatImage;
+  }
+
+  function getV6CatAtlas() {
+    const img = ensureV6CatAtlas();
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  function selectV6Frame(clip, elapsedMs) {
+    if (!clip || !Array.isArray(clip.frames) || !clip.frames.length) return 0;
+    if (typeof officeV5Frame === 'function') return officeV5Frame(clip, elapsedMs);
+    const span = clip.durationsMs.reduce((sum, v) => sum + v, 0) || 1;
+    let t = Math.max(0, elapsedMs);
+    if (clip.loop) t %= span;
+    for (let i = 0; i < clip.frames.length; i++) {
+      if (t < clip.durationsMs[i]) return clip.frames[i];
+      t -= clip.durationsMs[i];
+    }
+    return clip.frames[clip.frames.length - 1];
+  }
+
+  function getV6ClipDurationMs(activity) {
+    const clip = v6Manifest?.agents?.clips?.[activity];
+    if (!clip || !Array.isArray(clip.durationsMs)) return 2800;
+    return clip.durationsMs.reduce((sum, v) => sum + v, 0);
+  }
+
+  function setV6Manifest(next) {
+    if (!next?.agents?.clips || !next?.cat?.clips) return;
+    v6Manifest = next;
+    notifyReady();
+  }
 
   function notifyReady() {
     for (const fn of listeners) {
@@ -181,6 +455,28 @@ const OfficeSprites = (() => {
         }
       } catch {
         // Tetap gunakan DEFAULT_MANIFEST bila offline atau dibuka dari file preview.
+      }
+      try {
+        const resV6 = await fetch(V6_MANIFEST_URL);
+        if (resV6.ok) {
+          const parsedV6 = await resV6.json();
+          if (parsedV6?.agents?.clips && parsedV6?.cat?.clips) {
+            setV6Manifest(parsedV6);
+          }
+        }
+      } catch {
+        // Gunakan DEFAULT_V6_MANIFEST bila offline.
+      }
+      try {
+        const resV7 = await fetch(V7_MANIFEST_URL);
+        if (resV7.ok) {
+          const parsedV7 = await resV7.json();
+          if (parsedV7?.clips && parsedV7?.files) {
+            setV7Manifest(parsedV7);
+          }
+        }
+      } catch {
+        // Gunakan DEFAULT_V7_MANIFEST bila offline.
       }
     }
   }
@@ -293,6 +589,101 @@ const OfficeSprites = (() => {
     const sitProgress = Math.max(0, Math.min(1, ch.sitProgress || 0));
     const seated = state === STATES.WORKING || state === STATES.SEATED_IDLE || sitProgress > 0;
 
+    // Aktivitas & transisi directional V7 (2 halaman per agen, anchor hip [48,108] atau foot [48,138]).
+    const v7Name = (ch.v7Clip && v7Manifest?.clips?.[ch.v7Clip]) ? ch.v7Clip : null;
+    if (v7Name) {
+      const v7Pages = getV7Pages(meta.id);
+      if (v7Pages) {
+        const clip = v7Manifest.clips[v7Name];
+        const elapsed = motionEnabled ? Math.max(0, ch.v7ElapsedMs || 0) : 0;
+        const tick = Math.floor((elapsed * clip.fps) / 1000);
+        const i = clip.loop ? tick % clip.count : Math.min(clip.count - 1, tick);
+        const index = clip.start + (clip.reverse ? clip.count - 1 - i : i);
+        const fpp = v7Manifest.framesPerPage || 200;
+        const colsV7 = v7Manifest.columns || 8;
+        const [vw, vh] = v7Manifest.cell || [96, 144];
+        const local = index % fpp;
+        const anchor = clip.anchor || [48, 138];
+        return {
+          image: v7Pages[Math.floor(index / fpp)],
+          v7Pages,
+          v7Clip: v7Name,
+          v7ElapsedMs: elapsed,
+          v7Anchor: anchor,
+          sx: (local % colsV7) * vw,
+          sy: Math.floor(local / colsV7) * vh,
+          sw: vw,
+          sh: vh,
+          offsetX: 0,
+          offsetY: 0,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          flipX: Boolean(ch.v7Flip),
+          shadowScale: 1,
+          state,
+          dir,
+          clipName: `v7_${v7Name}`,
+          frame: index,
+          done: !clip.loop && tick >= clip.count,
+          seated,
+          sitProgress,
+          chairForeground: false,
+          hasDirectionalSprite: true,
+          hasSeatedSprite: true,
+          frameWidth: vw,
+          frameHeight: vh,
+          isV7: true,
+          isHipAnchored: anchor[1] === 108,
+        };
+      }
+    }
+
+    // Aktivitas santai V6 (8 kolom, 32 frame per klip). Hanya aktif saat status asli Siap (bukan bekerja/approval).
+    const v6Name = (ch.status === 'ready' && ch.v6Clip && (state === STATES.IDLE || state === STATES.SEATED_IDLE))
+      ? ch.v6Clip
+      : null;
+    const v6Spec = v6Name ? v6Manifest?.agents : null;
+    const v6Clip = v6Spec?.clips?.[v6Name] || null;
+    if (v6Clip) {
+      const v6Img = getV6AtlasImage(meta.id);
+      if (v6Img) {
+        const [vw, vh] = v6Spec.cell || [96, 144];
+        const vCols = v6Spec.columns || 8;
+        const elapsed = motionEnabled ? Math.max(0, ch.v6ElapsedMs || 0) : 0;
+        const frame = selectV6Frame(v6Clip, elapsed);
+        const totalMs = getV6ClipDurationMs(v6Name);
+        const done = !v6Clip.loop && elapsed >= totalMs;
+        return {
+          image: v6Img,
+          sx: (frame % vCols) * vw,
+          sy: Math.floor(frame / vCols) * vh,
+          sw: vw,
+          sh: vh,
+          offsetX: 0,
+          offsetY: 0,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          flipX: Boolean(ch.v6FlipX),
+          shadowScale: 1,
+          state,
+          dir,
+          clipName: `v6_${v6Name}`,
+          frame,
+          done,
+          seated,
+          sitProgress,
+          chairForeground: false, // Pose V6 duduk menghadap kamera/samping agar tubuh & properti tidak terpotong sandaran belakang
+          hasDirectionalSprite: true,
+          hasSeatedSprite: true,
+          frameWidth: vw,
+          frameHeight: vh,
+          isV6: true,
+        };
+      }
+    }
+
     let clipInfo;
     if (ch.clipPlayer) {
       ch.clipPlayer.setClips(animations);
@@ -394,5 +785,32 @@ const OfficeSprites = (() => {
     getOrigin,
     getFrameSpec,
     evaluateAnimation,
+    V6_BASE,
+    V6_MANIFEST_URL,
+    setV6Manifest,
+    getV6Manifest: () => v6Manifest,
+    getV6AgentClip: (name) => v6Manifest?.agents?.clips?.[name] || null,
+    getV6ClipDurationMs,
+    getV6CatSpec: () => v6Manifest?.cat || DEFAULT_V6_MANIFEST.cat,
+    getV6CatClip: (name) => v6Manifest?.cat?.clips?.[name] || null,
+    selectV6Frame,
+    ensureV6Atlas,
+    hasV6Atlas,
+    getV6AtlasImage,
+    pruneV6Atlases,
+    ensureV6CatAtlas,
+    getV6CatAtlas,
+    V7_BASE,
+    V7_MANIFEST_URL,
+    setV7Manifest,
+    getV7Manifest: () => v7Manifest,
+    getV7Clip: (name) => v7Manifest?.clips?.[name] || null,
+    getV7ClipDurationMs,
+    ensureV7Pages,
+    hasV7Pages,
+    getV7Pages,
+    pruneV7Pages,
+    ensureV7TvAtlas,
+    getV7TvAtlas,
   };
 })();

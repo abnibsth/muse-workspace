@@ -124,16 +124,19 @@ const OfficeLighting = (() => {
 
   function interior(c, env, clouds) {
     const { prefs, darkness, warmth, sun, minutes } = env;
+    const nightMul = Math.max(.4, Math.min(1.4, Number(prefs.nightIntensity) || 1));
+    const darkAmt = Math.min(1, darkness * nightMul);
     const angle = Math.max(-1, Math.min(1, (720-minutes)/360));
     const light = sun*(1-clouds);
     c.save();
     if (prefs.lighting !== false) {
+      // Cozy night interior: ~18% brighter with warmer neutral slate (less purple on wood).
       c.globalCompositeOperation = 'multiply';
-      rect(c, '#545b96', .81*darkness, 0,0,W,H);
-      rect(c, '#98aac2', .46*clouds, 0,0,W,H);
+      rect(c, '#5e6b85', Math.min(.78, .62*darkAmt), 0,0,W,H);
+      rect(c, '#98aac2', .44*clouds, 0,0,W,H);
       rect(c, '#ffbb83', .5*warmth, 0,0,W,H);
       c.globalCompositeOperation = 'source-over';
-      rect(c, '#101742', .22*darkness, 0,0,W,H);
+      rect(c, '#151f36', Math.min(.26, .12*darkAmt), 0,0,W,H);
       c.globalCompositeOperation = 'screen';
       const tint = warmth > .4 ? '#ffb457' : '#fff1b0';
       for (const {x,y,w,h} of windows) {
@@ -161,17 +164,17 @@ const OfficeLighting = (() => {
         pool(c,x+angle*light*16,y,r,15+light*12,'#39264c',.22+.19*light);
       }
     }
-    if (prefs.lighting !== false && env.lamps > 0) {
+    if (prefs.lighting !== false && prefs.lampsEnabled !== false && env.lamps > 0) {
       c.globalCompositeOperation = 'screen';
       const power = env.lamps;
       for (const [x,y,r] of lamps) {
-        pool(c,x,y+23,r,r*1.05,'#ff913a',power*.48);
-        pool(c,x,y,29,33,'#ffc453',power*.73);
-        pool(c,x,y,12,15,'#fff5bd',power*.92);
+        pool(c,x,y+23,r,r*1.05,'#ffbe73',power*.42);
+        pool(c,x,y,29,33,'#ffe09e',power*.70);
+        pool(c,x,y,12,15,'#fff9e6',power*.90);
       }
-      for (const [x,y,r] of [[246,276,174],[842,267,152],[1463,269,163],[172,650,144],
-        [520,643,215],[1184,642,202],[481,850,189],[1097,811,190]]) {
-        pool(c,x,y,r,105,'#ffab56',power*.28);
+      for (const [x,y,r] of [[246,276,184],[842,267,160],[1463,269,168],[165,610,142],[172,650,152],
+        [520,643,220],[1184,642,208],[481,850,196],[1097,811,192]]) {
+        pool(c,x,y,r,110,'#ffd89c',power*.32);
       }
     }
     c.restore();
@@ -194,6 +197,16 @@ const OfficeLighting = (() => {
         rect(c,color,alpha,x+9,y+3,41,4);
         rect(c,color,alpha,x+18,y,19,3);
         rect(c,color,alpha*.46,x+13,y+12,58,2);
+      }
+    }
+    if (darkness > .45 && prefs.quality !== 'low') {
+      // Occasional soft car headlight sweep drifting across the outside night glass.
+      const cycle = (clock * 0.085) % 1;
+      if (cycle < 0.24) {
+        const hx = Math.round((cycle / 0.24) * (W + 140) - 70);
+        const alpha = Math.sin((cycle / 0.24) * Math.PI) * 0.22 * darkness;
+        rect(c, '#ffe7a8', alpha, hx, 488, 34, 10);
+        rect(c, '#fff6dc', alpha * 0.9, hx + 12, 491, 14, 4);
       }
     }
     if (wet) {
@@ -246,6 +259,7 @@ const OfficeLighting = (() => {
     // Quantize continuous interpolation; camera, avatar and weather clocks never
     // cause a full-map repaint. Frozen weather is baked once for reduced motion.
     const next = [env.phase, Math.floor(env.minutes/5), weather, prefs.windows, prefs.lighting,
+      prefs.lampsEnabled, Math.round((prefs.nightIntensity || 1)*20),
       prefs.shadows, moving, prefs.quality, ...[env.sun,env.darkness,env.lamps,env.warmth].map(v => Math.round(v*64)),
       ...env.sky.map(Math.round)].join('|');
     if (mapImg !== source || key !== next) {

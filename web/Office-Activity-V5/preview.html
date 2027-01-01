@@ -1,0 +1,29 @@
+<!doctype html><html lang=id><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Studio Muse · V5</title>
+<style>body{background:#171717;color:#fff;font:16px system-ui;margin:5vw auto;max-width:960px;padding:1em}button,select{background:#faf7ef;color:#232321;padding:10px 16px;border:none;border-radius:2em;margin:4px;font:inherit}canvas{width:100%;image-rendering:pixelated;border-radius:18px;margin:20px 0}small{color:#c6beae;letter-spacing:3px}</style>
+<small>MUSE WORKSPACE　/　V5</small><h1>Istirahat sebentar</h1>
+<select id=a aria-label=Agen></select><select id=b aria-label=Kucing></select><button id=p>Jeda</button><button id=r>Ulang</button><button id=c>Latar gelap</button>
+<canvas width=480 height=340></canvas>
+<script src=clock.js></script><script>
+const m={"version":5,"agents":{"cell":[96,144],"columns":4,"anchor":[48,138],"files":{"agent-01-kai":"assets/agent-01-kai.png","agent-02-maya":"assets/agent-02-maya.png","agent-03-raka":"assets/agent-03-raka.png","agent-04-mira":"assets/agent-04-mira.png","agent-05-nina":"assets/agent-05-nina.png","agent-06-arman":"assets/agent-06-arman.png","agent-07-luna":"assets/agent-07-luna.png","agent-08-sami":"assets/agent-08-sami.png"},"clips":{"coffee":{"frames":[0,1],"durationsMs":[2400,850],"loop":true},"read":{"frames":[2,3],"durationsMs":[2600,550],"loop":true},"phone":{"frames":[4,5],"durationsMs":[950,600],"loop":true},"relax":{"frames":[6],"durationsMs":[1500],"loop":true},"yawn":{"frames":[6,7,6],"durationsMs":[380,1150,460],"loop":false},"game":{"frames":[8,9],"durationsMs":[620,520],"loop":true},"pet":{"frames":[10,11],"durationsMs":[620,660],"loop":true}}},"cat":{"cell":[64,64],"columns":4,"anchor":[32,59],"files":{"cat":"assets/cat.png"},"clips":{"walk":{"frames":[0,1,2,3],"durationsMs":[130,130,130,130],"loop":true},"sit":{"frames":[4,5,6,7],"durationsMs":[650,350,350,650],"loop":true},"sleep":{"frames":[8,9,10,11],"durationsMs":[850,850,850,850],"loop":true},"play":{"frames":[12,13,14,15],"durationsMs":[500,230,210,330],"loop":true}}}},ctx=document.querySelector('canvas').getContext('2d'),imgs={},names=['Ngopi','Baca buku','Main HP','Santai','Menguap','Main gim','Elus kucing','Jalan','Duduk','Tidur','Bermain']
+ctx.imageSmoothingEnabled=false
+let j=0,tm=0,last=performance.now(),paused=false,dark=false
+for(let [obj,sel] of [[m.agents,a],[m.cat,b]]){
+ for(let key in obj.clips)sel.add(new Option(names[j++],key))
+ for(let [id,url] of Object.entries(obj.files)){imgs[id]=new Image();imgs[id].src=url}
+ sel.onchange=()=>tm=0
+}
+p.onclick=()=>{paused=!paused;p.textContent=paused?'Lanjut':'Jeda'}
+r.onclick=()=>tm=0
+c.onclick=()=>{dark=!dark;c.textContent=dark?'Latar terang':'Latar gelap'}
+function tick(now){
+ if(!paused)tm+=now-last
+ last=now
+ ctx.fillStyle=dark?'#302d35':'#f6ebda';ctx.fillRect(0,0,480,340)
+ for(let [i,id] of Object.keys(imgs).entries()){
+ let cat=id==='cat',o=cat?m.cat:m.agents,[w,h]=o.cell,f=officeV5Frame(o.clips[cat?b.value:a.value],tm),x=cat?240:60+120*(i%4),y=cat?326:114+(i>>2)*134
+ if(imgs[id].naturalWidth)ctx.drawImage(imgs[id],f%4*w,(f>>2)*h,w,h,x-w/2,y-h+6,w,h)
+ if(!cat){ctx.fillStyle=dark?'#fff':'#41352f';ctx.textAlign='center';ctx.fillText(id.split('-').pop().toUpperCase(),x,y+15)}
+ }
+ requestAnimationFrame(tick)
+}requestAnimationFrame(tick)
+</script></html>

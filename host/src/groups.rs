@@ -31,6 +31,10 @@ struct Round {
     group_id: String,
     group_name: String,
     mode: GroupMode,
+    /// Mode pengiriman eksplisit per pesan: direct, parallel, sequential, discuss.
+    delivery_mode: Option<String>,
+    /// Batas minimum sisa kuota (%) agar diskusi terbatas berhenti aman.
+    quota_limit_percent: u8,
     /// Isi yang dikirim, termasuk instruksi skill.
     question: String,
     question_id: String,
@@ -42,12 +46,24 @@ struct Round {
     discuss: u8,
 }
 
+struct DiscussionGuard<E: Engine> {
+    app: Arc<App<E>>,
+    group_id: String,
+}
+
+impl<E: Engine> Drop for DiscussionGuard<E> {
+    fn drop(&mut self) {
+        self.app.end_discussion(&self.group_id);
+    }
+}
+
 pub fn find<'a>(data: &'a mut Data, id: &str) -> Outcome<&'a mut Group> {
     data.groups.iter_mut().find(|g| g.id == id).ok_or_else(Failure::not_found)
 }
 
 /// Menyimpan pertanyaan beserta tempat jawabannya, lalu menjalankan putaran di latar belakang.
 /// `to` berisi anggota yang diminta menjawab; kosong berarti semua.
+#[allow(clippy::too_many_arguments)]
 pub fn start<E: Engine>(
     app: &Arc<App<E>>,
     group_id: &str,
@@ -55,17 +71,28 @@ pub fn start<E: Engine>(
     question: String,
     to: Vec<String>,
     network_input: Option<&str>,
+    reply_to: Option<String>,
+    delivery_mode: Option<String>,
+    attachments: Vec<String>,
 ) -> Outcome<()> {
     let mut running = app.running.lock().unwrap();
     if running.get(group_id).is_some_and(|task| !task.is_finished()) {
         return Err(Failure::new(StatusCode::CONFLICT, "grup_masih_menjawab"));
     }
+    let clean_mode = match delivery_mode.as_deref() {
+        Some("direct") => Some("direct".to_string()),
+        Some("parallel") => Some("parallel".to_string()),
+        Some("sequential") => Some("sequential".to_string()),
+        Some(_) => return Err(Failure::bad("isian_tidak_sah")),
+        None => None,
+    };
     let round = app.update(|d| {
         let all = names(d);
         let g = find(d, group_id)?;
         if to.iter().any(|id| !g.members.contains(id)) {
             return Err(Failure::bad("bukan_anggota"));
         }
+        let valid_reply = reply_to.filter(|rid| g.messages.iter().any(|m| &m.id == rid));
         let names = in_order(g, &all);
         if g.mode == GroupMode::Network {
             return Err(Failure::bad("gunakan_network"));
@@ -74,6 +101,7 @@ pub fn start<E: Engine>(
             return Err(Failure::bad("anggota_kurang"));
         }
         if g.mode == GroupMode::Leader
+            && clean_mode.as_deref() != Some("direct")
             && !to.is_empty()
             && (!to.contains(&names[0].0) || !names.iter().skip(1).any(|(id, _)| to.contains(id)))
         {
@@ -94,6 +122,15 @@ pub fn start<E: Engine>(
         };
         let question = question + &context;
         let question_id = new_id();
+        let resolved_mode = clean_mode.clone().or_else(|| {
+            if to.len() == 1 {
+                Some("direct".into())
+            } else if g.mode == GroupMode::Relay {
+                Some("sequential".into())
+            } else {
+                Some("parallel".into())
+            }
+        });
         g.messages.push(GroupMessage {
             id: question_id.clone(),
             name: "Anda".into(),
@@ -101,6 +138,9 @@ pub fn start<E: Engine>(
             status: ReplyStatus::Done,
             to: to.clone(),
             created_at_ms: now_ms(),
+            reply_to: valid_reply,
+            delivery_mode: resolved_mode.clone(),
+            attachments,
             ..Default::default()
         });
         let chosen = names.iter().filter(|(id, _)| to.is_empty() || to.contains(id));
@@ -112,7 +152,9 @@ pub fn start<E: Engine>(
             return Err(Failure::bad("anggota_kurang"));
         }
         let summary = match g.mode {
-            GroupMode::Review | GroupMode::Leader | GroupMode::Hybrid if seats.len() > 1 => {
+            GroupMode::Review | GroupMode::Leader | GroupMode::Hybrid
+                if seats.len() > 1 && clean_mode.as_deref() != Some("direct") =>
+            {
                 Some(add_seat(g, &seats[0].account_id, &seats[0].name, true))
             }
             _ => None,
@@ -123,6 +165,8 @@ pub fn start<E: Engine>(
             group_id: g.id.clone(),
             group_name: g.name.clone(),
             mode: g.mode,
+            delivery_mode: resolved_mode,
+            quota_limit_percent: g.quota_limit_percent.min(50),
             question,
             question_id,
             seats,
@@ -160,16 +204,19 @@ pub fn discuss<E: Engine>(app: &Arc<App<E>>, group_id: &str, rounds: u8) -> Outc
         if names.len() < 2 {
             return Err(Failure::bad("anggota_kurang"));
         }
+        let capped = rounds.min(g.max_discussion_rounds.clamp(1, 3));
         Ok(Round {
             group_id: g.id.clone(),
             group_name: g.name.clone(),
             mode: g.mode,
+            delivery_mode: Some("discuss".into()),
+            quota_limit_percent: g.quota_limit_percent.min(50),
             question: g.messages[asked].text.clone(),
             question_id: g.messages[asked].id.clone(),
             names,
             seats: Vec::new(),
             summary: None,
-            discuss: rounds,
+            discuss: capped,
         })
     })?;
     let task = tokio::spawn(run(app.clone(), round));
@@ -226,13 +273,38 @@ pub fn close_unfinished(group: &mut Group, reason: &str) {
 async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
     let mut answers: Vec<Answer> = Vec::new();
     if round.discuss > 0 {
+        let member_ids: Vec<String> = round.names.iter().map(|(id, _)| id.clone()).collect();
+        app.begin_discussion(&round.group_id, &round.group_name, member_ids);
+        let _disc_guard = DiscussionGuard { app: app.clone(), group_id: round.group_id.clone() };
         for _ in 0..round.discuss {
             let before = answers.len();
             for (id, name) in &round.names {
+                // Batas penggunaan kuota: hentikan giliran akun bila sisa kuota <= batas aman.
+                if round.quota_limit_percent > 0 && app.account_quota_below(id, round.quota_limit_percent) {
+                    let _ = app.update(|d| {
+                        let g = find(d, &round.group_id)?;
+                        if g.members.contains(id) {
+                            let seat = add_seat(g, id, name, false);
+                            if let Some(m) = g.messages.iter_mut().find(|m| m.id == seat.message_id) {
+                                m.status = ReplyStatus::Failed;
+                                m.error = Some("batas_kuota_diskusi".into());
+                                m.delivery_mode = Some("discuss".into());
+                            }
+                        }
+                        Ok(())
+                    });
+                    continue;
+                }
                 // Anggota bisa dikeluarkan atau dihapus selagi diskusi berjalan.
                 let seat = app.update(|d| {
                     let g = find(d, &round.group_id)?;
-                    Ok(g.members.contains(id).then(|| add_seat(g, id, name, false)))
+                    Ok(g.members.contains(id).then(|| {
+                        let s = add_seat(g, id, name, false);
+                        if let Some(m) = g.messages.iter_mut().find(|m| m.id == s.message_id) {
+                            m.delivery_mode = Some("discuss".into());
+                        }
+                        s
+                    }))
                 });
                 if let Ok(Some(seat)) = seat {
                     answers.extend(ask(&app, &round, &seat, Some(group::DISCUSS)).await);
@@ -243,7 +315,15 @@ async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
                 break;
             }
         }
-    } else if round.mode == GroupMode::Leader {
+    } else if round.delivery_mode.as_deref() == Some("direct") {
+        for seat in &round.seats {
+            answers.extend(ask(&app, &round, seat, None).await);
+        }
+    } else if round.delivery_mode.as_deref() == Some("sequential") || round.mode == GroupMode::Relay {
+        for seat in &round.seats {
+            answers.extend(ask(&app, &round, seat, Some(group::RELAY)).await);
+        }
+    } else if round.mode == GroupMode::Leader && round.seats.len() > 1 {
         let (leader, team) = round.seats.split_first().expect("anggota sudah diperiksa");
         if let Some(plan) = ask(&app, &round, leader, None).await {
             answers.push(plan);
@@ -266,10 +346,6 @@ async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
                     Some("rencana_gagal".into()),
                 );
             }
-        }
-    } else if round.mode == GroupMode::Relay {
-        for seat in &round.seats {
-            answers.extend(ask(&app, &round, seat, Some(group::RELAY)).await);
         }
     } else {
         let all = round.seats.iter().map(|seat| ask(&app, &round, seat, None));
@@ -311,12 +387,45 @@ fn set<E: Engine>(
 
 /// Disusun saat giliran tiba, agar memuat jawaban yang baru selesai.
 fn turn<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option<&str>) -> Option<Turn> {
-    let g = app.update(|d| find(d, &round.group_id).cloned()).ok()?;
+    let (g, profile) = app
+        .update(|d| {
+            let group = find(d, &round.group_id)?.clone();
+            let prof = d.accounts.iter().find(|a| a.id == seat.account_id).and_then(|a| a.profile.clone());
+            Ok((group, prof))
+        })
+        .ok()?;
     let mut turn =
         group::turn(&g, &seat.account_id, &round.question_id, &round.question, &round.names, follow)?;
     let mut instructions = Vec::new();
-    if let Some(role) = g.roles.get(&seat.account_id) {
-        instructions.push(format!("Peranmu di grup ini: {role}."));
+    let profile_role = profile
+        .as_ref()
+        .and_then(|p| {
+            let r = p.get("role").and_then(|v| v.as_str()).unwrap_or("").trim();
+            if r == "Custom Role" {
+                p.get("customRole").and_then(|v| v.as_str()).map(str::trim)
+            } else {
+                Some(r)
+            }
+        })
+        .filter(|s| !s.is_empty());
+    if let Some(role) = g.roles.get(&seat.account_id).map(String::as_str).or(profile_role) {
+        instructions.push(format!("Peranmu di tim ini: {role}."));
+    }
+    if let Some(skills) = profile.as_ref().and_then(|p| p.get("skills")).and_then(|v| v.as_array()) {
+        let list: Vec<_> = skills.iter().filter_map(|v| v.as_str()).filter(|s| !s.is_empty()).collect();
+        if !list.is_empty() {
+            instructions.push(format!("Keahlianmu: {}.", list.join(", ")));
+        }
+    }
+    if let Some(resp) = profile
+        .as_ref()
+        .and_then(|p| p.get("instructions"))
+        .and_then(|i| i.get("responsibility"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        instructions.push(format!("Tanggung jawabmu: {resp}"));
     }
     if round.mode == GroupMode::Leader && round.discuss == 0 {
         if follow.is_none() {
