@@ -161,17 +161,19 @@ test('Muse task cleanly interrupts seated idle activity (bar stool / meeting cha
   // Calm seated pose (frame 14), NOT frantic typing frame 15!
   assert.equal(env.OfficeSprites.evaluateAnimation(ch, 0.5, true).frame, 14);
 
-  // Real Muse task arrives -> must release bar stool, stand up smoothly, walk to desk, sit down, and work!
+  // Real Muse task arrives -> must stand up smoothly (STAND_UP -> EXIT_FURNITURE -> RELEASE_SEAT), walk to desk, sit down, and work!
   env.glance.a1 = { working: true };
   env.tick(1 / 60);
-  assert.equal(env.OfficeBehavior.getReservation('a1'), null, 'bar stool reservation released immediately');
   assert.equal(ch.animState, 'standing_up', 'must play stand_up instead of teleporting');
 
   let sawWalk = false;
   let sawSitAtDesk = false;
   for (let i = 0; i < 800 && ch.animState !== 'working'; i++) {
     env.tick(1 / 60);
-    if (ch.animState === 'walk') sawWalk = true;
+    if (ch.animState === 'walk') {
+      assert.equal(env.OfficeBehavior.getReservation('a1'), null, 'bar stool reservation released upon exit');
+      sawWalk = true;
+    }
     if (ch.animState === 'sitting_down' && ch.seatTarget?.kind === 'desk') sawSitAtDesk = true;
   }
   assert.equal(sawWalk, true, 'must walk from coffee bar to workstation');
@@ -255,6 +257,8 @@ test('selected character renders activity tooltip on canvas; 20 concurrent accou
   const arcade = env.map.activities.find((a) => a.id === 'arcade_cabinet');
   // The random simulation may have ended mid-staircase, which overrides the arcade tooltip.
   target.onStairs = false;
+  target.v7Clip = null;
+  target.v6Clip = null;
   target.idlePlan = { kind: 'object', activityType: 'play_arcade', object: arcade, durationSec: 12 };
   target.animState = 'idle';
 

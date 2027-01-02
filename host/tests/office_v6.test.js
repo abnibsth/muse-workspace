@@ -119,9 +119,10 @@ test('V6 sprites use 8-column manifest slicing for all 8 characters and 7 clips,
         const pose = Sprites.evaluateAnimation({
           spriteId: meta.id,
           status: 'ready',
-          animState: 'seated_idle',
+          animState: clipName === 'pet' ? 'idle' : 'seated_idle',
           dir: 'down',
-          sitProgress: 1,
+          sitProgress: clipName === 'pet' ? 0 : 1,
+          seatTarget: clipName === 'pet' ? null : { kind: 'activity', hipX: 449, hipY: 854 },
           v6Clip: clipName,
           v6ElapsedMs: t,
         }, 0, true);
@@ -160,11 +161,20 @@ test('V6 animation clocks stay independent across sync polling, yawn transitions
 
   const c1 = Chars.get('acc-1');
   const c2 = Chars.get('acc-2');
-  // Put both into V6 relaxed activities
+  const sofaA = map.activities.find((a) => a.furnitureId === 'sofaA');
+  // Put c1 seated cleanly on sofaA for V6 yawn -> relax, and c2 in coffee
   c1.v6Clip = 'yawn';
   c1.v6ElapsedMs = 0;
-  c1.animState = Chars.STATES.IDLE;
-  c1.idlePlan = { kind: 'object', activityType: 'lounge_relax', durationSec: 60 };
+  c1.animState = Chars.STATES.SEATED_IDLE;
+  c1.sitProgress = 1;
+  c1.seatTarget = {
+    kind: 'activity', id: sofaA.id, furnitureId: 'sofaA', floorId: 'floor-1',
+    facing: 'down', seatFacing: 'front',
+    approachX: sofaA.approachX, approachY: sofaA.approachY,
+    exitX: sofaA.exitX, exitY: sofaA.exitY,
+    hipX: sofaA.hipX, hipY: sofaA.hipY, seatX: sofaA.hipX, seatY: sofaA.hipY,
+  };
+  c1.idlePlan = { kind: 'object', activityType: 'lounge_relax', object: sofaA, durationSec: 60 };
   c1.activityTimer = 60;
 
   c2.v6Clip = 'coffee';

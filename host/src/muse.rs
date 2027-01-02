@@ -450,7 +450,11 @@ impl MuseEngine {
         if let Some(proxy) = proxy {
             builder = builder.additional_browser_args(&net::browser_args(proxy));
         }
+        if let Some(icon) = self.app.default_window_icon() {
+            builder = builder.icon(icon.clone())?;
+        }
         let win = builder.build()?;
+        crate::apply_window_icons(&win);
         if let Some((at, size)) = self.places.lock().unwrap().remove(id) {
             let _ = win.set_position(at).and_then(|()| win.set_size(size));
         }

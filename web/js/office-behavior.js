@@ -46,10 +46,90 @@ const OfficeBehavior = (() => {
     },
   ];
 
-  // Sistem reservasi O(1) mencegah beberapa karakter memakai kursi atau objek yang sama bersamaan.
-  const objectOwner = new Map(); // objectId -> agentId
+  // Sistem reservasi terpadu O(1): semua kursi (canSit) didelegasikan ke OfficeSeating sebagai satu-satunya
+  // sumber kebenaran; objek non-kursi (arcade, foosball, coffee machine, socialize, tanaman) memakai map lokal.
+  const objectOwner = new Map(); // non-seat objectId -> agentId (dan fallback bila OfficeSeating tidak dimuat)
   const agentObject = new Map(); // agentId -> objectId
   const cooldowns = new Map(); // agentId -> Map(activityType -> readyAtSec)
+  const recentSeatsByAgent = new Map(); // agentId -> [seatId terbaru di indeks 0, ...]
+  const globalRecentSeats = []; // [seatId terbaru di indeks 0, ...]
+  const activityToSeatId = new Map(); // activity.id -> seatId (furnitureId)
+  const seatIdToActivity = new Map(); // seatId -> activity.id
+  let activeMapRef = null;
+
+  function syncSeatIndex(map) {
+    if (!map) return;
+    activeMapRef = map;
+    activityToSeatId.clear();
+    seatIdToActivity.clear();
+    for (const act of map.activities || []) {
+      if (act && act.canSit && act.furnitureId) {
+        activityToSeatId.set(act.id, act.furnitureId);
+        if (!seatIdToActivity.has(act.furnitureId)) seatIdToActivity.set(act.furnitureId, act.id);
+      }
+    }
+    if (typeof OfficeSeating !== 'undefined' && map.seats?.length) {
+      OfficeSeating.getManager(map);
+    }
+  }
+
+  function seatingMgr(map = activeMapRef) {
+    if (typeof OfficeSeating === 'undefined') return null;
+    if (map?.seats?.length) return OfficeSeating.getManager(map);
+    return OfficeSeating.getManager?.() || null;
+  }
+
+  function recordRecentSeat(agentId, seatId) {
+    if (!seatId) return;
+    if (agentId) {
+      const list = recentSeatsByAgent.get(agentId) || [];
+      const next = [seatId, ...list.filter((id) => id !== seatId)].slice(0, 8);
+      recentSeatsByAgent.set(agentId, next);
+    }
+    const idx = globalRecentSeats.indexOf(seatId);
+    if (idx !== -1) globalRecentSeats.splice(idx, 1);
+    globalRecentSeats.unshift(seatId);
+    if (globalRecentSeats.length > 14) globalRecentSeats.length = 14;
+  }
+
+  function getRecentSeats(agentId) {
+    return [...(recentSeatsByAgent.get(agentId) || [])];
+  }
+
+  function seatRecencyFactor(agentId, seatId) {
+    if (!seatId) return 1;
+    const mine = recentSeatsByAgent.get(agentId) || [];
+    const myIdx = mine.indexOf(seatId);
+    let factor = 1.35; // Bonus variasi untuk kursi yang belum pernah / lama tidak dipakai.
+    if (myIdx === 0) factor = 0.12;
+    else if (myIdx === 1) factor = 0.28;
+    else if (myIdx >= 2 && myIdx <= 4) factor = 0.55;
+    else if (myIdx > 4) factor = 0.8;
+    const gIdx = globalRecentSeats.indexOf(seatId);
+    if (gIdx === 0) factor *= 0.65;
+    else if (gIdx > 0 && gIdx <= 3) factor *= 0.82;
+    return factor;
+  }
+
+  function canReachSeat(ch, map, seatObj) {
+    if (!ch || !map || !seatObj) return false;
+    if (typeof OfficeMap === 'undefined' || typeof OfficeMap.findMultiFloorPath !== 'function') return true;
+    if (!Number.isFinite(ch.wx) || !Number.isFinite(ch.wy)) return true;
+    const targetFloor = seatObj.floorId || 'floor-1';
+    if (ch.floorId === targetFloor && Math.hypot(ch.wx - seatObj.approachX, ch.wy - seatObj.approachY) <= 10) {
+      return true;
+    }
+    const path = OfficeMap.findMultiFloorPath(
+      map,
+      { x: ch.wx, y: ch.wy },
+      { x: seatObj.approachX, y: seatObj.approachY },
+      ch.floorId || 'floor-1',
+      targetFloor,
+      null,
+      { x: seatObj.approachCellX, y: seatObj.approachCellY },
+    );
+    return Boolean(path && path.length > 0);
+  }
 
   function hashId(str) {
     let h = 2166136261;
@@ -81,49 +161,99 @@ const OfficeBehavior = (() => {
   }
 
   function isReserved(objectId, excludeAgentId = null) {
+    const seatId = activityToSeatId.get(objectId) || (seatIdToActivity.has(objectId) ? objectId : null);
+    const mgr = seatingMgr();
+    if (seatId && mgr) {
+      const seatOwner = mgr.getOwner?.(seatId) || null;
+      if (seatOwner && seatOwner !== excludeAgentId) return true;
+    }
     const owner = objectOwner.get(objectId);
     return Boolean(owner && owner !== excludeAgentId);
   }
 
   function getOwner(objectId) {
+    const seatId = activityToSeatId.get(objectId) || (seatIdToActivity.has(objectId) ? objectId : null);
+    const mgr = seatingMgr();
+    if (seatId && mgr) {
+      const seatOwner = mgr.getOwner?.(seatId);
+      if (seatOwner) return seatOwner;
+    }
     return objectOwner.get(objectId) || null;
   }
 
   function getReservation(agentId) {
-    return agentObject.get(agentId) || null;
+    const objId = agentObject.get(agentId);
+    if (objId) return objId;
+    const mgr = seatingMgr();
+    const claim = mgr?.getClaim?.(agentId);
+    if (claim) return seatIdToActivity.get(claim.name) || claim.name;
+    return null;
   }
 
-  function reserve(agentId, objectId) {
+  function getSeatClaim(agentId) {
+    return seatingMgr()?.getClaim?.(agentId) || null;
+  }
+
+  function reserve(agentId, objectId, canReach = null) {
     if (!agentId || !objectId) return false;
+    const seatId = activityToSeatId.get(objectId) || (seatIdToActivity.has(objectId) ? objectId : null);
+    const mgr = seatingMgr();
+    if (seatId && mgr) {
+      const currentSeatOwner = mgr.getOwner?.(seatId);
+      if (currentSeatOwner && currentSeatOwner !== agentId) return false;
+      const prevObj = agentObject.get(agentId);
+      if (prevObj && prevObj !== objectId && objectOwner.get(prevObj) === agentId) {
+        objectOwner.delete(prevObj);
+      }
+      if (currentSeatOwner === agentId) {
+        objectOwner.set(objectId, agentId);
+        agentObject.set(agentId, objectId);
+        return true;
+      }
+      mgr.releaseByAgent?.(agentId);
+      const claim = mgr.reserve(agentId, [seatId], canReach || (() => true));
+      if (!claim) return false;
+      objectOwner.set(objectId, agentId);
+      agentObject.set(agentId, objectId);
+      return true;
+    }
     const currentOwner = objectOwner.get(objectId);
     if (currentOwner && currentOwner !== agentId) return false;
     const prevObj = agentObject.get(agentId);
     if (prevObj && prevObj !== objectId) {
       objectOwner.delete(prevObj);
     }
+    mgr?.releaseByAgent?.(agentId);
     objectOwner.set(objectId, agentId);
     agentObject.set(agentId, objectId);
     return true;
   }
 
   function release(agentId) {
+    const mgr = seatingMgr();
+    const prevClaim = mgr?.getClaim?.(agentId) || null;
+    if (prevClaim) mgr.release(prevClaim);
     const objId = agentObject.get(agentId);
     if (objId) {
       if (objectOwner.get(objId) === agentId) objectOwner.delete(objId);
       agentObject.delete(agentId);
     }
-    return objId || null;
+    return objId || (prevClaim ? (seatIdToActivity.get(prevClaim.name) || prevClaim.name) : null);
   }
 
   function removeAgent(agentId) {
     release(agentId);
     cooldowns.delete(agentId);
+    recentSeatsByAgent.delete(agentId);
   }
 
   function resetAll() {
+    seatingMgr()?.reset?.();
     objectOwner.clear();
     agentObject.clear();
     cooldowns.clear();
+    recentSeatsByAgent.clear();
+    globalRecentSeats.length = 0;
   }
 
   function markCooldown(agentId, activityType, nowSec, durationSec = 26) {
@@ -156,6 +286,7 @@ const OfficeBehavior = (() => {
    */
   function pickNextPlan(ch, map, allCharacters, nowSec, rng = Math.random) {
     if (ch.status !== 'ready') return null;
+    syncSeatIndex(map);
     const customProfile = typeof AgentProfiles !== 'undefined' ? AgentProfiles.behaviorProfile(ch.id) : null;
     if (customProfile && customProfile.autonomous === false) return null;
     const personality = getPersonality(ch.id);
@@ -211,6 +342,11 @@ const OfficeBehavior = (() => {
     for (const act of activities) {
       if (isReserved(act.id, ch.id)) continue;
       if (isOnCooldown(ch.id, act.activityType, nowSec)) continue;
+      // Guard V7.2: kursi wajib memiliki hip terkalibrasi dan jalur tempuh yang benar-benar bisa dijangkau.
+      if (act.canSit) {
+        if (!Number.isFinite(act.hipX) || !Number.isFinite(act.hipY)) continue;
+        if (!canReachSeat(ch, map, act)) continue;
+      }
       if (act.activityType === 'socialize') {
         // Jangan mengobrol sendirian jika tidak ada agen siap lain di kantor.
         if (readyPeers.length === 0) continue;
@@ -219,6 +355,13 @@ const OfficeBehavior = (() => {
       }
       let weight = weightFor(act.activityType);
       if (ch.lastActivityType && ch.lastActivityType === act.activityType) weight *= 0.25;
+      if (act.canSit && act.furnitureId) {
+        weight *= seatRecencyFactor(ch.id, act.furnitureId);
+        // Preferensi lembut pada lantai sekarang agar tidak terlalu sering naik-turun tangga tanpa mengunci lantai.
+        if (ch.floorId && act.floorId) {
+          weight *= (act.floorId === ch.floorId ? 1.12 : 0.94);
+        }
+      }
       if (act.furnitureGroup && occupiedGroups.has(act.furnitureGroup)) weight *= 1.85;
       candidates.push({ kind: 'object', object: act, weight });
     }
@@ -292,7 +435,9 @@ const OfficeBehavior = (() => {
     }
 
     const obj = picked.object;
-    if (!reserve(ch.id, obj.id)) return null;
+    const reachCheck = obj.canSit ? () => canReachSeat(ch, map, obj) : null;
+    if (!reserve(ch.id, obj.id, reachCheck)) return null;
+    const seatClaim = obj.canSit ? getSeatClaim(ch.id) : null;
     // Durasi aktivitas santai V6 bervariasi alami antara 20–120 detik (diskalakan durasi preferensi).
     const baseMin = Math.max(20, obj.durationRange[0] * 2);
     const baseMax = Math.min(120, Math.max(baseMin + 15, obj.durationRange[1] * 4));
@@ -303,6 +448,7 @@ const OfficeBehavior = (() => {
       kind: 'object',
       activityType: obj.activityType,
       object: obj,
+      seatClaim,
       durationSec,
       cooldownSec: obj.cooldownSec || 34,
       partnerId: obj.pairId ? getOwner(obj.pairId) : null,
@@ -454,9 +600,13 @@ const OfficeBehavior = (() => {
   return {
     PERSONALITIES,
     getPersonality,
+    syncSeatIndex,
+    recordRecentSeat,
+    getRecentSeats,
     isReserved,
     getOwner,
     getReservation,
+    getSeatClaim,
     reserve,
     release,
     removeAgent,

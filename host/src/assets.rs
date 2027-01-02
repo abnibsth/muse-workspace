@@ -25,8 +25,13 @@ pub const JS: &[u8] = concat!(
     include_str!("../../web/Office-Activity-V6/clock.js"),
     "\n",
     include_str!("../../web/Office-V7/player.js"),
-    "\n",
+    ";\n",
+    include_str!("../../web/Office-V8.1/glass.js"),
+    ";\n",
+    include_str!("../../web/js/office-glass.js"),
     include_str!("../../web/js/office-sprites.js"),
+    include_str!("../../web/js/office-recreation.js"),
+    include_str!("../../web/js/office-seating.js"),
     include_str!("../../web/js/office-map.js"),
     include_str!("../../web/js/office-behavior.js"),
     include_str!("../../web/js/office-characters.js"),
@@ -266,6 +271,40 @@ pub fn office_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/Office-V7/tv/cartoon.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/cartoon.png")),
         "/Office-V7/tv/night.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/night.png")),
         "/Office-V7/tv/retro.png" => ("image/png", include_bytes!("../../web/Office-V7/tv/retro.png")),
+        // Lapisan sekat kaca & pintu geser otomatis Office V8.1 (11 PNG, tanpa file demo)
+        "/Office-V8.1/layers/leaf-1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/leaf-1.png"))
+        }
+        "/Office-V8.1/layers/leaf1.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/leaf1.png"))
+        }
+        "/Office-V8.1/layers/meeting-foot.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/meeting-foot.png"))
+        }
+        "/Office-V8.1/layers/meeting-north.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/meeting-north.png"))
+        }
+        "/Office-V8.1/layers/meeting-south.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/meeting-south.png"))
+        }
+        "/Office-V8.1/layers/studio-foot.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/studio-foot.png"))
+        }
+        "/Office-V8.1/layers/studio-north.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/studio-north.png"))
+        }
+        "/Office-V8.1/layers/studio-south.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/studio-south.png"))
+        }
+        "/Office-V8.1/layers/focus-foot.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/focus-foot.png"))
+        }
+        "/Office-V8.1/layers/focus-north.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/focus-north.png"))
+        }
+        "/Office-V8.1/layers/focus-south.png" => {
+            ("image/png", include_bytes!("../../web/Office-V8.1/layers/focus-south.png"))
+        }
         _ => return None,
     })
 }

@@ -167,7 +167,7 @@ test('continuous round-trip staircase traversal floor-1 -> floor-2 -> floor-1 wi
 test('rapid status change mid-staircase finishes safely to landing before rerouting without resetting position or clipping railings', () => {
   const env = createEnv([{ id: 'a1', alias: 'MidStair', logged_in: true }]);
   const ch = env.OfficeCharacters.get('a1');
-  const f2Tea = env.map.activities.find((a) => a.id === 'f2_greenhouse_tea');
+  const f2Tea = env.map.activities.find((a) => a.id === 'f2_garden_nw' || (a.floorId === 'floor-2' && a.activityType === 'greenhouse_relax'));
 
   // Start walking up to Floor 2
   ch.idlePlan = { kind: 'object', activityType: f2Tea.activityType, object: f2Tea, durationSec: 20 };

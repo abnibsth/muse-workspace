@@ -1372,7 +1372,7 @@ body.zen-mode .office-stage {
 .office-debug-bar[hidden] { display: none !important; }
 .office-debug-bar {
   position: absolute;
-  top: 14px;
+  top: 56px;
   left: 14px;
   z-index: 42;
   display: flex;

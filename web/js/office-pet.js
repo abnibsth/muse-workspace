@@ -23,6 +23,7 @@ const OfficePet = (() => {
     waypoints: [],
     waypointIndex: 0,
     onStairs: false,
+    doorIntent: null,
     followTargetId: null,
     pettedBy: null, // agentId currently petting the cat
     hearts: [], // { x, y, vx, vy, life, maxLife }
@@ -213,10 +214,27 @@ const OfficePet = (() => {
     const activityMul = Math.max(0.4, Math.min(2, Number(prefs.petActivity) || 1));
 
     if (pet.state === 'walk' && pet.waypoints.length) {
+      const useGlass = typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.();
       const speed = 42 * (Number(prefs.speed) || 1) * (0.8 + activityMul * 0.2);
       let timeLeft = Math.min(0.1, dt);
+      let waitingDoor = false;
       while (pet.waypointIndex < pet.waypoints.length && timeLeft > 0.0001) {
         const wp = pet.waypoints[pet.waypointIndex];
+        const nextWp = pet.waypoints[pet.waypointIndex + 1];
+        if (useGlass && !pet.onStairs) {
+          const dwp = wp?.doorPortal ? wp : (nextWp?.doorPortal && Math.hypot(nextWp.x - pet.wx, nextWp.y - pet.wy) < 50 ? nextWp : null);
+          if (dwp) {
+            pet.doorIntent = dwp.doorPortal;
+            OfficeGlass.requestDoorPass(dwp.doorPortal, '__office_pet__', dwp.doorDir || 'in');
+          } else if (pet.doorIntent && !OfficeGlass.isInDoorThreshold(pet.doorIntent, pet.floorId, pet.wx, pet.wy, OfficeGlass.PET_RADIUS)) {
+            OfficeGlass.releaseDoorPass(pet.doorIntent, '__office_pet__');
+            pet.doorIntent = null;
+          }
+          if (wp?.doorPortal && wp.doorStage === 'threshold' && !OfficeGlass.canCrossDoor(wp.doorPortal, '__office_pet__', OfficeGlass.PET_RADIUS)) {
+            waitingDoor = true;
+            break;
+          }
+        }
         const segSpeed = wp.onStairs ? speed * 0.68 : speed;
         const dx = wp.x - pet.wx;
         const dy = wp.y - pet.wy;
@@ -225,12 +243,31 @@ const OfficePet = (() => {
           pet.wx = wp.x;
           pet.wy = wp.y;
           if (wp.floorTransition) pet.floorId = wp.floorTransition;
+          if (useGlass && wp.doorPortal && wp.doorStage === 'clear') {
+            OfficeGlass.releaseDoorPass(wp.doorPortal, '__office_pet__');
+            if (pet.doorIntent === wp.doorPortal) pet.doorIntent = null;
+          }
           pet.waypointIndex++;
           continue;
         }
         const step = Math.min(dist, segSpeed * timeLeft);
-        pet.wx += (dx * step) / dist;
-        pet.wy += (dy * step) / dist;
+        const nx = pet.wx + (dx * step) / dist;
+        const ny = pet.wy + (dy * step) / dist;
+        if (useGlass && !pet.onStairs && !wp.onStairs && !OfficeGlass.canMove(pet.floorId, [pet.wx, pet.wy], [nx, ny], OfficeGlass.PET_RADIUS)) {
+          if (wp?.doorPortal || nextWp?.doorPortal) {
+            pet.doorIntent = wp?.doorPortal || nextWp?.doorPortal;
+            waitingDoor = true;
+            break;
+          }
+          // Jangan pernah menembus kaca!
+          pet.waypoints = [];
+          pet.waypointIndex = 0;
+          setState('sit');
+          pet.stateTimer = 4;
+          return;
+        }
+        pet.wx = nx;
+        pet.wy = ny;
         pet.onStairs = Boolean(wp.onStairs);
         if (Math.abs(dx) > 0.2) pet.dir = dx < 0 ? 'left' : 'right';
         timeLeft -= step / Math.max(1, segSpeed);
@@ -238,10 +275,23 @@ const OfficePet = (() => {
           pet.wx = wp.x;
           pet.wy = wp.y;
           if (wp.floorTransition) pet.floorId = wp.floorTransition;
+          if (useGlass && wp.doorPortal && wp.doorStage === 'clear') {
+            OfficeGlass.releaseDoorPass(wp.doorPortal, '__office_pet__');
+            if (pet.doorIntent === wp.doorPortal) pet.doorIntent = null;
+          }
           pet.waypointIndex++;
         }
       }
+      if (waitingDoor) {
+        // Duduk tenang sambil menunggu pintu kaca terbuka (bukan animasi jalan di tempat).
+        pet.clipElapsedMs = 0;
+        return;
+      }
       if (pet.waypointIndex >= pet.waypoints.length) {
+        if (pet.doorIntent && useGlass) {
+          OfficeGlass.releaseDoorPass(pet.doorIntent, '__office_pet__');
+          pet.doorIntent = null;
+        }
         pet.waypoints = [];
         pet.waypointIndex = 0;
         pet.onStairs = false;
@@ -350,6 +400,35 @@ const OfficePet = (() => {
     ctx.restore();
   }
 
+  function placeAt(wx, wy, floorId = 'floor-1') {
+    pet.wx = wx;
+    pet.wy = wy;
+    pet.floorId = floorId;
+    pet.waypoints = [];
+    pet.waypointIndex = 0;
+    pet.onStairs = false;
+    pet.doorIntent = null;
+  }
+
+  function walkTo(map, goalWorld, goalFloorId = 'floor-1', endState = 'sit', duration = 12) {
+    if (!map || typeof OfficeMap === 'undefined') return false;
+    const path = OfficeMap.findMultiFloorPath(
+      map,
+      { x: pet.wx, y: pet.wy },
+      goalWorld,
+      pet.floorId,
+      goalFloorId,
+    );
+    if (!path || !path.length) return false;
+    pet.waypoints = path;
+    pet.waypointIndex = 0;
+    pet.onStairs = false;
+    setState('walk');
+    pet.nextEndState = endState;
+    pet.nextDuration = duration;
+    return true;
+  }
+
   return {
     COATS,
     update,
@@ -359,6 +438,8 @@ const OfficePet = (() => {
     canBePetted,
     reserveForPetting,
     releasePetting,
+    placeAt,
+    walkTo,
     triggerHeart: () => spawnHeart(1),
     getEntity: () => (pet.active ? { ...pet } : null),
     buildProceduralSheet,

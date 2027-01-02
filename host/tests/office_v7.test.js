@@ -171,6 +171,9 @@ test('TV bean bags use back-facing V7 sitBack -> watchTV/controller -> standBack
   nara.waypointIndex = 0;
 
   Chars.update(0.05, map, true, accounts, {}, {}, new Set(), new Set(), true);
+  assert.equal(nara.seatPhase, 'ALIGN_DIRECTION');
+  Chars.update(0.06, map, true, accounts, {}, {}, new Set(), new Set(), true);
+  Chars.update(0.06, map, true, accounts, {}, {}, new Set(), new Set(), true);
   assert.equal(nara.animState, Chars.STATES.SITTING_DOWN);
   assert.equal(nara.v7Clip, 'sitBack');
 

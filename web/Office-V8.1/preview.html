@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Office V8.1 · Meeting</title>
+<style>body{background:#151514;color:#faf4e7;text-align:center;font:15px system-ui}button{background:#343330;color:white;border:1px solid #555;padding:9px 14px;border-radius:18px;margin:5px}canvas{display:block;max-width:100%;max-height:78vh;margin:12px auto;border-radius:14px}</style>
+<b>Office V8.1</b> <button id=p>Jeda</button><button id=f>Ganti tampilan</button><button id=h>Batas fisik</button><button id=r>Ulang</button>
+<canvas width=960 height=750></canvas><output></output>
+<script src=glass.js></script><script src=scene.js></script><script>
+const c=document.querySelector('canvas'),g=c.getContext('2d'),img={}
+Promise.all(Object.entries(sources81).map(([k,v])=>{let i=img[k]=new Image;i.src=v;return i.decode()})).then(()=>{
+let d=walkDemo(img),last=0,full=false,run=true,debug=false
+p.onclick=()=>{run=!run;p.textContent=run?'Jeda':'Lanjut'}
+h.onclick=()=>debug=!debug
+r.onclick=()=>d=walkDemo(img)
+f.onclick=()=>{full=!full;c.width=full?1672:960;c.height=full?941:750}
+function frame(t){
+if(run)d.update(Math.min(.05,(t-last)/1000))
+last=t;d.paint(g,full)
+if(debug){g.save();if(!full){g.scale(2.5,2.5);g.translate(-6,-638)}
+g.fillStyle='#ff164988'
+for(let room of Glass81.rooms)for(let [x,y,X,Y]of Glass81.boxes(room,d.state))g.fillRect(x,y,X-x,Y-y)
+g.fillStyle='cyan';g.beginPath();g.arc(d.a.x,d.a.y,d.a.radius,0,7);g.fill();g.restore()}
+document.querySelector('output').value='Bukaan pintu '+Math.round(Glass81.gap(d.state.meeting)/32*100)+'%  ·  Lintasan selesai '+d.count()
+requestAnimationFrame(frame)}requestAnimationFrame(frame)
+}).catch(e=>document.querySelector('output').value=e.message)
+</script>

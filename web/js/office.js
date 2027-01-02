@@ -536,6 +536,7 @@ const VirtualOffice = (() => {
 
   function setDebugSeating(on) {
     debugSeating = Boolean(on);
+    globalThis.__OFFICE_DEBUG__ = debugSeating;
     debugDrag = null;
     const bar = $('office-debug-bar');
     if (bar) bar.hidden = !debugSeating;
@@ -575,19 +576,37 @@ const VirtualOffice = (() => {
     debugCycleIndex += 1;
     debugSelectedId = seatObj.furnitureId || seatObj.id;
     const ch = readyChars[0];
+    let seatClaim = null;
     if (typeof OfficeBehavior !== 'undefined') {
+      OfficeBehavior.syncSeatIndex?.(map);
       OfficeBehavior.release(ch.id);
-      OfficeBehavior.reserve(ch.id, seatObj.id);
+      if (!OfficeBehavior.reserve(ch.id, seatObj.id)) return null;
+      seatClaim = OfficeBehavior.getSeatClaim?.(ch.id) || null;
     }
     ch.waypoints = [];
     ch.waypointIndex = 0;
     ch.path = [];
     ch.onStairs = false;
     ch.floorId = seatObj.floorId;
+    ch.navX = seatObj.approachX;
+    ch.navY = seatObj.approachY;
+    ch.renderX = seatObj.hipX;
+    ch.renderY = seatObj.hipY;
     ch.wx = seatObj.hipX;
     ch.wy = seatObj.hipY;
     ch.dir = seatObj.facing;
     ch.sitProgress = 1;
+    ch.seatClaim = seatClaim;
+    if (seatClaim && typeof OfficeSeating !== 'undefined') {
+      OfficeSeating.getManager?.(map)?.beginSit?.(seatClaim, {
+        id: ch.id,
+        floor: seatObj.floorId === 'floor-2' ? 2 : 1,
+        ready: true,
+        x: ch.navX,
+        y: ch.navY,
+      });
+    }
+    ch.seatPhase = typeof OfficeSeating !== 'undefined' ? OfficeSeating.SEAT_PHASES.SEATED_ACTIVITY : 'SEATED_ACTIVITY';
     ch.seatTarget = {
       kind: 'activity',
       id: seatObj.id,
@@ -605,12 +624,16 @@ const VirtualOffice = (() => {
       hipY: seatObj.hipY,
       seatX: seatObj.hipX,
       seatY: seatObj.hipY,
+      backX: seatObj.backX ?? null,
+      backY: seatObj.backY ?? null,
+      backW: seatObj.backW ?? null,
+      backH: seatObj.backH ?? null,
       chairFloor: seatObj.chairFloor,
       chairForeground: Boolean(seatObj.chairForeground),
       clipSeated: Boolean(seatObj.clipSeated),
     };
     ch.animState = OfficeCharacters.STATES.SEATED_IDLE;
-    ch.idlePlan = { kind: 'object', activityType: seatObj.activityType, object: seatObj, durationSec: 60 };
+    ch.idlePlan = { kind: 'object', activityType: seatObj.activityType, object: seatObj, seatClaim, durationSec: 60 };
     ch.activityTimer = 60;
     ch.v6Clip = null;
     ch.v7Clip = seatObj.seatFacing === 'back'
@@ -1390,6 +1413,11 @@ const VirtualOffice = (() => {
     ensureMap();
     OfficeSprites.onAssetLoad(() => renderOnce(0));
     OfficeSprites.initAssets();
+    if (typeof OfficeGlass !== 'undefined') {
+      OfficeGlass.ensureInit();
+      OfficeGlass.onAssetLoad(() => renderOnce(0));
+      OfficeGlass.preloadLayers();
+    }
     OfficeControls.init();
     if (typeof AgentStatus !== 'undefined') AgentStatus.initUI();
     if (typeof CommandBar !== 'undefined') CommandBar.init();

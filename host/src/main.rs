@@ -70,12 +70,94 @@ fn local_dashboard(url: &tauri::Url) -> bool {
         && url.path() == "/"
 }
 
+/// Memasang ikon taskbar (ICON_BIG) dan titlebar (ICON_SMALL) langsung dari resource
+/// `icon.ico` (ID 32512) yang tertanam di `.exe`, karena `WebviewWindowBuilder::icon`
+/// di Tauri v2/tao pada Windows tidak selalu memperbarui ikon taskbar besar.
+#[cfg(windows)]
+pub(crate) fn apply_window_icons(win: &tauri::WebviewWindow) {
+    use std::ffi::c_void;
+    const IMAGE_ICON: u32 = 1;
+    const LR_SHARED: u32 = 0x8000;
+    const WM_SETICON: u32 = 0x0080;
+    const ICON_SMALL: usize = 0;
+    const ICON_BIG: usize = 1;
+    const ICON_SMALL2: usize = 2;
+    const SM_CXICON: i32 = 11;
+    const SM_CYICON: i32 = 12;
+    const SM_CXSMICON: i32 = 49;
+    const SM_CYSMICON: i32 = 50;
+    const GCLP_HICON: i32 = -14;
+    const GCLP_HICONSM: i32 = -34;
+    const IDI_APP_RESOURCE: *const u16 = 32512usize as *const u16;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetSystemMetrics(index: i32) -> i32;
+        fn LoadImageW(
+            hinst: *mut c_void,
+            name: *const u16,
+            kind: u32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> *mut c_void;
+        fn SendMessageW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize;
+        fn SetClassLongPtrW(hwnd: *mut c_void, index: i32, new_long: isize) -> isize;
+    }
+
+    let Ok(hwnd) = win.hwnd() else { return };
+    let hwnd = hwnd.0 as *mut c_void;
+    if hwnd.is_null() {
+        return;
+    }
+    // SAFETY: Semua handle berasal dari Win32 API resmi untuk modul proses ini dan HWND valid.
+    // Flag LR_SHARED memastikan Windows mengelola masa hidup HICON tanpa kebocoran resource GDI.
+    unsafe {
+        let hinst = GetModuleHandleW(std::ptr::null());
+        let big = LoadImageW(
+            hinst,
+            IDI_APP_RESOURCE,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXICON),
+            GetSystemMetrics(SM_CYICON),
+            LR_SHARED,
+        );
+        let small = LoadImageW(
+            hinst,
+            IDI_APP_RESOURCE,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_SHARED,
+        );
+        if !big.is_null() {
+            let h = big as isize;
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, h);
+            SetClassLongPtrW(hwnd, GCLP_HICON, h);
+        }
+        if !small.is_null() {
+            let h = small as isize;
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h);
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL2, h);
+            SetClassLongPtrW(hwnd, GCLP_HICONSM, h);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn apply_window_icons(_win: &tauri::WebviewWindow) {}
+
 fn desktop(app: &AppHandle, settings: bool) -> Result<(), Box<dyn Error>> {
     use tauri::{webview::NewWindowResponse, WebviewUrl, WebviewWindowBuilder, WindowEvent};
     // Serialisasi klik cepat dari tray dan peluncuran kedua.
     static OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = OPEN.lock().unwrap();
     if let Some(win) = app.get_webview_window("dashboard") {
+        apply_window_icons(&win);
         win.show()?;
         win.unminimize()?;
         win.set_focus()?;
@@ -105,6 +187,7 @@ fn desktop(app: &AppHandle, settings: bool) -> Result<(), Box<dyn Error>> {
         builder = builder.icon(icon.clone())?;
     }
     let win = builder.build()?;
+    apply_window_icons(&win);
     let handle = win.clone();
     win.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {

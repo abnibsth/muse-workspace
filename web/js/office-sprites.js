@@ -588,12 +588,51 @@ const OfficeSprites = (() => {
     const dir = DIRECTIONS.includes(ch.dir) ? ch.dir : 'down';
     const sitProgress = Math.max(0, Math.min(1, ch.sitProgress || 0));
     const seated = state === STATES.WORKING || state === STATES.SEATED_IDLE || sitProgress > 0;
+    const hasValidDeskSeat = Boolean(ch.seatTarget && ch.seatTarget.kind === 'desk');
+    const seatingMgr = typeof OfficeSeating !== 'undefined' ? OfficeSeating.getManager?.() : null;
+    const hasValidActivitySeat = Boolean(
+      ch.seatTarget
+      && ch.seatTarget.kind === 'activity'
+      && (seatingMgr
+        ? (Number.isFinite(ch.seatTarget.hipX) && Number.isFinite(ch.seatTarget.hipY))
+        : (Number.isFinite(ch.seatTarget.hipX ?? ch.seatTarget.seatX) && Number.isFinite(ch.seatTarget.hipY ?? ch.seatTarget.seatY)))
+    );
+    const claimValid = !seatingMgr
+      || Boolean(ch.seatClaim && seatingMgr.getClaim(ch.id) === ch.seatClaim);
 
     // Aktivitas & transisi directional V7 (2 halaman per agen, anchor hip [48,108] atau foot [48,138]).
     const v7Name = (ch.v7Clip && v7Manifest?.clips?.[ch.v7Clip]) ? ch.v7Clip : null;
     if (v7Name) {
-      const v7Pages = getV7Pages(meta.id);
-      if (v7Pages) {
+      const v7IsSeated = typeof OfficeSeating !== 'undefined'
+        ? OfficeSeating.isSeatedClip(v7Name, 'v7')
+        : (v7Manifest.clips[v7Name]?.anchor?.[1] === 108);
+      // ATURAN MUTLAK V7.2: Validasi 8-syarat sebelum merender pose duduk V7!
+      const v7Check = v7IsSeated && seatingMgr && typeof OfficeSeating.validateSeatedRender === 'function'
+        ? OfficeSeating.validateSeatedRender(ch, { manager: seatingMgr, engine: 'v7', clipName: v7Name })
+        : { ok: !v7IsSeated || (hasValidActivitySeat && claimValid && (state === STATES.SEATED_IDLE || state === STATES.SITTING_DOWN || state === STATES.STANDING_UP)) };
+      const v7SeatPermitted = !v7IsSeated || v7Check.ok;
+      const v7Pages = v7SeatPermitted ? getV7Pages(meta.id) : null;
+      // Guard ketat untuk V7 arcade: wajib berdiri di [1527,835], pemilik sah, status Siap, & page 1 siap.
+      // Jika gagal/belum siap, JANGAN jatuh ke V6 duduk — pakai berdiri menghadap atas V4!
+      let arcadeChecked = null;
+      if (v7Name === 'arcade' && typeof OfficeRecreation !== 'undefined') {
+        const owner = typeof OfficeBehavior !== 'undefined' ? OfficeBehavior.getOwner?.('arcade_cabinet') : ch.id;
+        arcadeChecked = OfficeRecreation.arcadePose({
+          floor: ch.floorId === 'floor-2' ? 2 : 1,
+          x: ch.wx,
+          y: ch.wy,
+          owner: owner || ch.id,
+          agentId: ch.id,
+          ready: ch.status === 'ready',
+          pages: v7Pages,
+          manifest: v7Manifest,
+          activity: 'arcade',
+        });
+      }
+      const allowV7 = v7Name === 'arcade'
+        ? Boolean(v7Pages && (typeof OfficeRecreation === 'undefined' || arcadeChecked))
+        : Boolean(v7Pages);
+      if (allowV7) {
         const clip = v7Manifest.clips[v7Name];
         const elapsed = motionEnabled ? Math.max(0, ch.v7ElapsedMs || 0) : 0;
         const tick = Math.floor((elapsed * clip.fps) / 1000);
@@ -610,6 +649,7 @@ const OfficeSprites = (() => {
           v7Clip: v7Name,
           v7ElapsedMs: elapsed,
           v7Anchor: anchor,
+          v7Scale: arcadeChecked?.scale || null,
           sx: (local % colsV7) * vw,
           sy: Math.floor(local / colsV7) * vh,
           sw: vw,
@@ -634,13 +674,52 @@ const OfficeSprites = (() => {
           frameWidth: vw,
           frameHeight: vh,
           isV7: true,
+          assetVersion: 'V7',
           isHipAnchored: anchor[1] === 108,
         };
       }
+      // Saat halaman V7 sedang didekode atau pose ditolak, JANGAN jatuh ke V6 duduk — wajib berdiri V4!
+      const fallbackDir = v7Name === 'arcade' ? 'up' : dir;
+      const idleClip = animations[`idle_${fallbackDir}`] || DEFAULT_ANIMATIONS.idle_up;
+      const f = idleClip.frames[0];
+      return {
+        image: getSpritesheetImage(meta.id),
+        sx: (f % cols) * fw,
+        sy: Math.floor(f / cols) * fh,
+        sw: fw,
+        sh: fh,
+        offsetX: 0,
+        offsetY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+        flipX: Boolean(idleClip.flipX),
+        shadowScale: 1,
+        state,
+        dir: fallbackDir,
+        clipName: `idle_${fallbackDir}`,
+        frame: f,
+        done: true,
+        seated: false,
+        sitProgress: 0,
+        chairForeground: false,
+        hasDirectionalSprite: true,
+        hasSeatedSprite: true,
+        frameWidth: fw,
+        frameHeight: fh,
+        assetVersion: 'V4',
+      };
     }
 
-    // Aktivitas santai V6 (8 kolom, 32 frame per klip). Hanya aktif saat status asli Siap (bukan bekerja/approval).
-    const v6Name = (ch.status === 'ready' && ch.v6Clip && (state === STATES.IDLE || state === STATES.SEATED_IDLE))
+    // Aktivitas santai V6 (8 kolom, 32 frame per klip).
+    // ATURAN MUTLAK V7.2: Pose duduk V6 HANYA boleh pada kursi non-TV yang sah (dilarang di tvPurple/tvGreen)!
+    const v6SeatCheck = ch.v6Clip && ch.v6Clip !== 'pet' && seatingMgr && typeof OfficeSeating.validateSeatedRender === 'function'
+      ? OfficeSeating.validateSeatedRender(ch, { manager: seatingMgr, engine: 'v6', clipName: ch.v6Clip })
+      : { ok: state === STATES.SEATED_IDLE && hasValidActivitySeat && claimValid };
+    const v6AllowedHere = ch.v6Clip === 'pet'
+      ? state === STATES.IDLE
+      : Boolean(v6SeatCheck.ok);
+    const v6Name = (ch.status === 'ready' && !ch.v7Clip && ch.v6Clip && v6AllowedHere)
       ? ch.v6Clip
       : null;
     const v6Spec = v6Name ? v6Manifest?.agents : null;
@@ -680,6 +759,7 @@ const OfficeSprites = (() => {
           frameWidth: vw,
           frameHeight: vh,
           isV6: true,
+          assetVersion: 'V6',
         };
       }
     }
@@ -706,9 +786,23 @@ const OfficeSprites = (() => {
 
     let frame = clipInfo.frame;
     let flipX = clipInfo.flipX;
+    let resolvedClipName = clipInfo.name;
+    let resolvedSeated = seated;
 
-    // Saat duduk santai (bar stool / meja meeting) atau menunggu persetujuan di meja, tahan pose duduk tenang (frame 14).
-    if (state === STATES.SEATED_IDLE || (ch.status === 'approval' && state === STATES.WORKING)) {
+    // ATURAN MUTLAK V7.2: Jangan merender pose duduk V4 (SEATED_IDLE / SITTING_DOWN / STANDING_UP) tanpa kursi & klaim valid!
+    const v4SeatCheck = !hasValidDeskSeat && seatingMgr && typeof OfficeSeating.validateSeatedRender === 'function'
+      ? OfficeSeating.validateSeatedRender(ch, { manager: seatingMgr, engine: 'v4', clipName: clipInfo.name })
+      : { ok: hasValidDeskSeat || (hasValidActivitySeat && claimValid) };
+    const v4SeatedInvalid = (state === STATES.SEATED_IDLE || state === STATES.SITTING_DOWN || state === STATES.STANDING_UP)
+      && !hasValidDeskSeat
+      && !v4SeatCheck.ok;
+    if (v4SeatedInvalid) {
+      const idleClip = animations[`idle_${dir}`] || DEFAULT_ANIMATIONS.idle_down;
+      frame = idleClip.frames[0];
+      flipX = Boolean(idleClip.flipX);
+      resolvedClipName = `idle_${dir}`;
+      resolvedSeated = false;
+    } else if (state === STATES.SEATED_IDLE || (ch.status === 'approval' && state === STATES.WORKING)) {
       const workingFrames = animations.working?.frames || [14, 15];
       frame = workingFrames[0];
       flipX = false;
@@ -721,6 +815,7 @@ const OfficeSprites = (() => {
         const idleClip = animations[`idle_${dir}`] || DEFAULT_ANIMATIONS.idle_down;
         frame = idleClip.frames[0];
         flipX = Boolean(idleClip.flipX);
+        resolvedClipName = `idle_${dir}`;
       }
     }
 
@@ -742,16 +837,17 @@ const OfficeSprites = (() => {
       shadowScale: 1,
       state,
       dir,
-      clipName: clipInfo.name,
+      clipName: resolvedClipName,
       frame,
       done: clipInfo.done,
-      seated,
+      seated: resolvedSeated,
       sitProgress,
       chairForeground: sitProgress > 0.2,
       hasDirectionalSprite: true,
       hasSeatedSprite: true,
       frameWidth: fw,
       frameHeight: fh,
+      assetVersion: 'V4',
     };
   }
 

@@ -72,21 +72,26 @@ const OfficeMap = (() => {
     blockRect(2, 9, 4, 13);               // Tanaman pot kiri atas
     blockRect(2, 15, 4, 19);              // Tanaman besar kiri balkon
     blockRect(7, 10, 16, 12);             // Sofa hijau (row 13 di depan bantal terbuka sebagai jalur pendekatan!)
-    blockRect(6, 14, 9, 16);              // Armchair krem kiri
+    blockRect(7, 14, 9, 15);              // Armchair krem kiri (row 16 [6,16] terbuka untuk libraryChairLeft)
     blockRect(10, 14, 15, 16);            // Meja kopi bunga biru
-    blockRect(16, 12, 19, 16);            // Meja lampu samping & armchair krem kanan
+    blockRect(16, 12, 18, 15);            // Meja lampu samping & armchair krem kanan (row 16 [18,16] terbuka untuk libraryChairRight)
     clearRect(10, 13, 15, 13);            // Jalur pendekatan tepat di depan sofa Lantai 2 (libraryA & libraryB)
     clearRect(5, 13, 9, 13);              // Penghubung jalur masuk sofa Lantai 2 dari kiri
+    clearRect(6, 16, 9, 17);              // Jalur pendekatan libraryChairLeft
+    clearRect(17, 16, 20, 17);            // Jalur pendekatan libraryChairRight
 
     // 2b. Sudut Kursi Rotan Balkon (kiri-tengah Lantai 2; koridor row 15-18 terbuka lebar)
     blockRect(21, 11, 29, 14);            // 2 kursi rotan & meja bunga kecil
     clearRect(23, 15, 28, 15);            // Jalur pendekatan tepat di depan teaLeft & teaRight
 
-    // 2c. Conservatory / Taman Indoor & Meja Teh Lesehan (tengah atas Lantai 2)
+    // 2c. Conservatory / Taman Indoor & Meja Bunga 4 Bantalan (tengah atas Lantai 2)
     blockRect(29, 5, 32, 11);             // Palem tinggi kiri greenhouse
     blockRect(33, 4, 49, 10);             // Rak tanaman & kaca greenhouse
     blockRect(49, 5, 52, 11);             // Palem tinggi kanan greenhouse
-    blockRect(36, 11, 47, 15);            // Meja teh bundar & 4 bantal lesehan
+    blockRect(37, 11, 46, 15);            // Meja bunga bundar & 4 bantalan (sisi kiri col 35-36, kanan col 47-48, selatan row 16 terbuka!)
+    clearRect(35, 11, 36, 16);            // Jalur pendekatan gardenNW [724,239] & gardenSW [753,327]
+    clearRect(47, 11, 48, 16);            // Jalur pendekatan gardenNE [944,239] & gardenSE [919,327]
+    clearRect(36, 16, 47, 16);            // Jalur pendekatan depan gardenSW & gardenSE
 
     // 2d. Pot Hydrangea Biru & Tiang Atas Tangga (mengapit karpet bundar landing atas; koridor row 15-16 terbuka lebar!)
     blockRect(30, 16, 33, 19);            // Pot hydrangea kiri
@@ -122,7 +127,8 @@ const OfficeMap = (() => {
     // 3c. Coffee Bar & Café (kiri atas Lantai 1)
     blockRect(2, 26, 15, 31);             // Kulkas minuman, mesin espresso & konter bar
     blockRect(9, 31, 14, 32);             // 3 kursi bar koral (pendekatan di row 34)
-    blockRect(3, 32, 8, 35);              // Meja kafe bundar & 2 kursi hijau
+    blockRect(3, 32, 8, 34);              // Meja kafe bundar & 2 kursi hijau (row 35 terbuka untuk cafeLeft & cafeRight)
+    clearRect(3, 35, 9, 36);              // Jalur pendekatan cafeLeft [76,718] & cafeRight [152,718]
 
     // 3d. Area Workstation Utama (karpet hijau kiri-tengah Lantai 1: 6 meja kerja)
     // Baris atas (D0-D2; pendekatan di row 32, approachWorldY = 656)
@@ -134,17 +140,20 @@ const OfficeMap = (() => {
     blockRect(24, 33, 27, 36);            // D4
     blockRect(29, 33, 32, 36);            // D5
 
-    // 3e. Ruang Meeting Bundar (kiri bawah Lantai 1)
+    // 3e. Ruang Meeting Bundar (kiri bawah Lantai 1, dikelilingi kaca 4 sisi V8.1 x=40..312, y=738..916)
     blockRect(2, 38, 4, 42);              // Tanaman pot kiri bawah
-    blockRect(5, 39, 12, 44);             // Meja meeting bundar + 5 kursi ungu
-    blockRect(13, 38, 15, 45);            // Rak buku vertikal sisi kanan (col 16 & row 37/45 terbuka)
+    blockRect(5, 39, 12, 43);             // Meja meeting bundar + kursi (sisakan celah rak kanan col 13 & selatan row 44!)
+    blockRect(14, 38, 15, 44);            // Rak buku vertikal di dalam sisi kanan meeting (col 13 terbuka menuju kursi selatan)
+    clearRect(4, 44, 13, 44);             // Jalur dalam menuju meeting_chair_sw [140,902] & meeting_chair_se [217,902]
+    clearRect(13, 37, 13, 44);            // Celah rak di sisi kanan meeting (x=266, bersih dari kaca kanan x=308)
+    clearRect(10, 36, 12, 38);            // Jalur pintu utara meeting [224,721 -> 738 -> 755]
 
     // 3f. Lounge Baca & Sofa (bawah kiri-tengah Lantai 1)
     blockRect(17, 38, 32, 40);            // Lampu lantai, rak buku & pigura
     blockRect(20, 41, 27, 42);            // Sofa hijau (sisakan karpet pendekatan kiri col 19 & kanan col 28!)
     blockRect(20, 43, 27, 45);            // Meja kopi & ottoman
     blockRect(30, 42, 32, 45);            // Meja lampu samping & armchair krem
-    clearRect(18, 41, 19, 43);            // Jalur pendekatan sisi kiri sofaA
+    clearRect(18, 41, 19, 45);            // Jalur pendekatan sisi kiri sofaA & loungeOttoman [370,906]
     clearRect(28, 41, 29, 44);            // Jalur pendekatan sisi kanan sofaB & depan lowerChair
 
     // 3g. Studio Kreatif / Desain (karpet ungu kanan-tengah Lantai 1: 3 meja sejajar)
@@ -155,14 +164,21 @@ const OfficeMap = (() => {
     blockRect(65, 33, 68, 35);            // Troli peralatan seni & keranjang gulungan
 
     // 3h. Area Rekreasi, Arcade, Foosball & Beanbag (kanan bawah Lantai 1)
-    blockRect(59, 36, 80, 39);            // Tanaman, partisi kayu, rak roket, dartboard & palem (row 40 terbuka di atas foosball)
-    blockRect(75, 36, 78, 40);            // Mesin arcade (depan arcade row 41 terbuka)
-    blockRect(62, 41, 67, 44);            // Meja foosball
-    blockRect(71, 41, 74, 43);            // Beanbag peach & meja kecil
-    blockRect(76, 42, 79, 44);            // Beanbag hijau
-    clearRect(75, 41, 80, 41);            // Jalur depan mesin arcade
-    clearRect(70, 41, 70, 45);            // Jalur pendekatan gameOrange
-    clearRect(75, 42, 75, 45);            // Jalur pendekatan gameGreen
+    // Dikalibrasi 1-ke-1 terhadap footprints tertutup OfficeRecreation (recreation.mjs) tanpa menggandakan pembesaran.
+    blockRect(59, 36, 80, 39);            // Partisi kayu, poster planet, rak atas & palem
+    blockRect(60, 40, 70, 40);            // Rak pajangan di bawah poster planet [1254..1414, 797..821] + planter kiri [1207..1242, 800..831]
+    blockRect(60, 41, 61, 41);            // Dasar planter kiri
+    blockRect(78, 38, 80, 40);            // Planter kanan [1572..1611, 775..808]
+    blockRect(75, 39, 77, 41);            // Kabinet arcade [1501..1557, 796..830]
+    blockRect(62, 42, 68, 44);            // Meja foosball + tuas [1238..1363, 831..909]
+    blockRect(70, 41, 74, 43);            // Beanbag oranye [1401..1486, 814..874]
+    blockRect(73, 42, 75, 44);            // Meja kecil tengah [1460..1513, 844..889]
+    blockRect(75, 42, 79, 44);            // Beanbag hijau [1503..1586, 840..904]
+    clearRect(59, 40, 59, 45);            // Lorong vertikal barat ruang game (x = 1190)
+    clearRect(69, 41, 69, 45);            // Lorong vertikal antara foosball & beanbag oranye (x = 1390)
+    clearRect(63, 41, 68, 41);            // Celah aman y = 826 di antara rak pajangan (821) & foosball (831)
+    clearRect(59, 45, 80, 45);            // Lorong selatan ruang game (y = 914) menuju foosball, beanbag & arcade.entry
+    clearRect(80, 41, 80, 45);            // Lorong sisi kanan menuju arcade.entry [1606, 824]
 
     // =========================================================================
     // 4. DEFINISI LANTAI & KONEKTOR TANGGA DUA ARAH (MAIN STAIRS)
@@ -218,9 +234,9 @@ const OfficeMap = (() => {
       { index: 6, floorId: 'floor-1', label: 'Studio Desain 1', facing: 'up', chairX: 1062, backX: 1045, backY: 641, backW: 34, backH: 27, chairFloor: 686, approachCellX: 53, approachCellY: 34, approachWorldY: 702, deskCenterX: 53.1, deskCenterY: 31.4 },
       { index: 7, floorId: 'floor-1', label: 'Studio Desain 2', facing: 'up', chairX: 1173, backX: 1156, backY: 641, backW: 34, backH: 27, chairFloor: 686, approachCellX: 58, approachCellY: 34, approachWorldY: 702, deskCenterX: 58.6, deskCenterY: 31.4 },
       { index: 8, floorId: 'floor-1', label: 'Studio Desain 3', facing: 'up', chairX: 1277, backX: 1260, backY: 641, backW: 34, backH: 27, chairFloor: 686, approachCellX: 64, approachCellY: 34, approachWorldY: 702, deskCenterX: 63.8, deskCenterY: 31.4 },
-      // 2 workstation tenang Lantai 2 (karpet hijau)
-      { index: 9, floorId: 'floor-2', label: 'Meja Tenang Lt. 2 · A', facing: 'up', chairX: 1157, backX: 1140, backY: 260, backW: 35, backH: 28, chairFloor: 305, approachCellX: 57, approachCellY: 16, approachWorldY: 326, deskCenterX: 57.8, deskCenterY: 12.1 },
-      { index: 10, floorId: 'floor-2', label: 'Meja Tenang Lt. 2 · B', facing: 'up', chairX: 1249, backX: 1232, backY: 260, backW: 35, backH: 28, chairFloor: 305, approachCellX: 62, approachCellY: 16, approachWorldY: 326, deskCenterX: 62.4, deskCenterY: 12.1 },
+      // 2 workstation tenang Lantai 2 (karpet hijau, di dalam Focus Room V8.1 x=1098..1320, y=216..340)
+      { index: 9, floorId: 'floor-2', label: 'Meja Tenang Lt. 2 · A', facing: 'up', chairX: 1157, backX: 1140, backY: 260, backW: 35, backH: 28, chairFloor: 305, approachCellX: 57, approachCellY: 15, approachWorldY: 323, deskCenterX: 57.8, deskCenterY: 12.1 },
+      { index: 10, floorId: 'floor-2', label: 'Meja Tenang Lt. 2 · B', facing: 'up', chairX: 1249, backX: 1232, backY: 260, backW: 35, backH: 28, chairFloor: 305, approachCellX: 62, approachCellY: 15, approachWorldY: 323, deskCenterX: 62.4, deskCenterY: 12.1 },
     ];
 
     for (const desk of desks) {
@@ -281,6 +297,70 @@ const OfficeMap = (() => {
         canSit: false,
         durationRange: [6, 10],
         cooldownSec: 28,
+      },
+      {
+        id: 'cafe_chair_left',
+        furnitureId: 'cafeLeft',
+        furnitureType: 'cafe_chair',
+        furnitureGroup: 'f1_cafe_table',
+        floorId: 'floor-1',
+        activityType: 'bar_coffee',
+        allowedActivities: ['bar_coffee', 'lounge_relax', 'read_book'],
+        label: 'Duduk di meja coffee shop',
+        zoneLabel: 'Coffee Shop · Lt. 1',
+        facing: 'right',
+        seatFacing: 'right',
+        approachCellX: 3,
+        approachCellY: 35,
+        approachX: 76,
+        approachY: 718,
+        exitCellX: 3,
+        exitCellY: 35,
+        exitX: 76,
+        exitY: 718,
+        canSit: true,
+        hipX: 76,
+        hipY: 678,
+        seatX: 76,
+        seatY: 678,
+        chairFloor: 700,
+        interactionTarget: { id: 'cafe_table', x: 114, y: 682 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [26, 66],
+        cooldownSec: 34,
+      },
+      {
+        id: 'cafe_chair_right',
+        furnitureId: 'cafeRight',
+        furnitureType: 'cafe_chair',
+        furnitureGroup: 'f1_cafe_table',
+        floorId: 'floor-1',
+        activityType: 'bar_coffee',
+        allowedActivities: ['bar_coffee', 'lounge_relax', 'read_book'],
+        label: 'Duduk di meja coffee shop',
+        zoneLabel: 'Coffee Shop · Lt. 1',
+        facing: 'left',
+        seatFacing: 'left',
+        approachCellX: 7,
+        approachCellY: 35,
+        approachX: 152,
+        approachY: 718,
+        exitCellX: 7,
+        exitCellY: 35,
+        exitX: 152,
+        exitY: 718,
+        canSit: true,
+        hipX: 152,
+        hipY: 678,
+        seatX: 152,
+        seatY: 678,
+        chairFloor: 700,
+        interactionTarget: { id: 'cafe_table', x: 114, y: 682 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [26, 66],
+        cooldownSec: 34,
       },
       {
         id: 'bar_stool_1',
@@ -475,6 +555,38 @@ const OfficeMap = (() => {
         cooldownSec: 34,
       },
       {
+        id: 'lounge_ottoman_spot',
+        furnitureId: 'loungeOttoman',
+        furnitureType: 'floor_cushion',
+        furnitureGroup: 'f1_lounge_sofa',
+        floorId: 'floor-1',
+        activityType: 'lounge_relax',
+        allowedActivities: ['lounge_relax', 'bar_coffee'],
+        label: 'Duduk di bantalan lounge',
+        zoneLabel: 'Lounge Baca · Lt. 1',
+        facing: 'right',
+        seatFacing: 'right',
+        approachCellX: 18,
+        approachCellY: 45,
+        approachX: 370,
+        approachY: 906,
+        exitCellX: 18,
+        exitCellY: 45,
+        exitX: 370,
+        exitY: 906,
+        canSit: true,
+        hipX: 410,
+        hipY: 906,
+        seatX: 410,
+        seatY: 906,
+        chairFloor: 922,
+        interactionTarget: { id: 'f1_coffee_table', x: 486, y: 902 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [24, 62],
+        cooldownSec: 34,
+      },
+      {
         id: 'lounge_bookshelf_east',
         furnitureId: 'bookshelf_east',
         furnitureType: 'bookshelf',
@@ -505,13 +617,13 @@ const OfficeMap = (() => {
         zoneLabel: 'Area Game · Lt. 1',
         facing: 'right',
         seatFacing: 'right',
-        approachCellX: 70,
+        approachCellX: 69,
         approachCellY: 44,
-        approachX: 1410,
+        approachX: 1394,
         approachY: 888,
-        exitCellX: 70,
+        exitCellX: 69,
         exitCellY: 44,
-        exitX: 1410,
+        exitX: 1394,
         exitY: 888,
         canSit: true,
         hipX: 1444,
@@ -537,14 +649,14 @@ const OfficeMap = (() => {
         zoneLabel: 'Area Game · Lt. 1',
         facing: 'left',
         seatFacing: 'left',
-        approachCellX: 75,
-        approachCellY: 44,
-        approachX: 1510,
-        approachY: 888,
-        exitCellX: 75,
-        exitCellY: 44,
-        exitX: 1510,
-        exitY: 888,
+        approachCellX: 77,
+        approachCellY: 45,
+        approachX: 1547,
+        approachY: 914,
+        exitCellX: 77,
+        exitCellY: 45,
+        exitX: 1547,
+        exitY: 914,
         canSit: true,
         hipX: 1547,
         hipY: 878,
@@ -559,7 +671,7 @@ const OfficeMap = (() => {
       },
       {
         id: 'arcade_cabinet',
-        furnitureId: 'arcade_cabinet',
+        furnitureId: 'recreation-arcade',
         furnitureType: 'arcade',
         floorId: 'floor-1',
         activityType: 'play_arcade',
@@ -568,10 +680,16 @@ const OfficeMap = (() => {
         zoneLabel: 'Area Game · Lt. 1',
         facing: 'up',
         seatFacing: 'back',
-        approachCellX: 76,
+        approachCellX: 80,
         approachCellY: 41,
-        approachX: 1528,
-        approachY: 834,
+        approachX: 1606,
+        approachY: 824,
+        exitCellX: 80,
+        exitCellY: 41,
+        exitX: 1606,
+        exitY: 824,
+        playFeetX: 1527,
+        playFeetY: 835,
         interactionTarget: { id: 'arcade_screen', x: 1530, y: 768 },
         canSit: false,
         durationRange: [22, 54],
@@ -591,9 +709,9 @@ const OfficeMap = (() => {
         facing: 'down',
         seatFacing: 'front',
         approachCellX: 65,
-        approachCellY: 40,
+        approachCellY: 41,
         approachX: 1308,
-        approachY: 814,
+        approachY: 826,
         interactionTarget: { id: 'foosball_table', x: 1308, y: 862 },
         canSit: false,
         durationRange: [22, 48],
@@ -615,11 +733,47 @@ const OfficeMap = (() => {
         approachCellX: 65,
         approachCellY: 45,
         approachX: 1308,
-        approachY: 910,
+        approachY: 916,
         interactionTarget: { id: 'foosball_table', x: 1308, y: 862 },
         canSit: false,
         durationRange: [22, 48],
         cooldownSec: 30,
+      },
+      {
+        id: 'meeting_chair_n',
+        furnitureId: 'meeting_chair_n',
+        furnitureType: 'meeting_chair',
+        furnitureGroup: 'f1_meeting',
+        floorId: 'floor-1',
+        activityType: 'meeting_sit',
+        allowedActivities: ['meeting_sit', 'lounge_relax'],
+        label: 'Duduk di meja meeting',
+        zoneLabel: 'Ruang Meeting · Lt. 1',
+        facing: 'down',
+        seatFacing: 'front',
+        approachCellX: 8,
+        approachCellY: 37,
+        approachX: 178,
+        approachY: 758,
+        exitCellX: 8,
+        exitCellY: 37,
+        exitX: 178,
+        exitY: 758,
+        canSit: true,
+        hipX: 178,
+        hipY: 774,
+        seatX: 178,
+        seatY: 774,
+        backX: 144,
+        backY: 798,
+        backW: 68,
+        backH: 44,
+        chairFloor: 844,
+        interactionTarget: { id: 'meeting_table', x: 178, y: 834 },
+        chairForeground: true,
+        clipSeated: false,
+        durationRange: [24, 56],
+        cooldownSec: 34,
       },
       {
         id: 'meeting_chair_sw',
@@ -634,22 +788,22 @@ const OfficeMap = (() => {
         facing: 'up',
         seatFacing: 'back',
         approachCellX: 7,
-        approachCellY: 45,
+        approachCellY: 44,
         approachX: 140,
-        approachY: 910,
+        approachY: 902,
         exitCellX: 7,
-        exitCellY: 45,
+        exitCellY: 44,
         exitX: 140,
-        exitY: 910,
+        exitY: 902,
         canSit: true,
         hipX: 140,
-        hipY: 854,
+        hipY: 848,
         seatX: 140,
-        seatY: 864,
+        seatY: 858,
         backX: 120,
-        backY: 846,
+        backY: 854,
         backW: 38,
-        backH: 30,
+        backH: 24,
         chairFloor: 894,
         chairForeground: true,
         clipSeated: true,
@@ -669,22 +823,22 @@ const OfficeMap = (() => {
         facing: 'up',
         seatFacing: 'back',
         approachCellX: 11,
-        approachCellY: 45,
+        approachCellY: 44,
         approachX: 217,
-        approachY: 910,
+        approachY: 902,
         exitCellX: 11,
-        exitCellY: 45,
+        exitCellY: 44,
         exitX: 217,
-        exitY: 910,
+        exitY: 902,
         canSit: true,
         hipX: 217,
-        hipY: 854,
+        hipY: 848,
         seatX: 217,
-        seatY: 864,
+        seatY: 858,
         backX: 198,
-        backY: 846,
+        backY: 854,
         backW: 38,
-        backH: 30,
+        backH: 24,
         chairFloor: 894,
         chairForeground: true,
         clipSeated: true,
@@ -744,9 +898,9 @@ const OfficeMap = (() => {
         facing: 'right',
         seatFacing: 'right',
         approachCellX: 10,
-        approachCellY: 36,
-        approachX: 212,
-        approachY: 734,
+        approachCellY: 35,
+        approachX: 204,
+        approachY: 716,
         canSit: false,
         durationRange: [18, 36],
         cooldownSec: 28,
@@ -763,10 +917,10 @@ const OfficeMap = (() => {
         zoneLabel: 'Coffee Bar · Lt. 1',
         facing: 'left',
         seatFacing: 'left',
-        approachCellX: 13,
-        approachCellY: 36,
-        approachX: 260,
-        approachY: 734,
+        approachCellX: 12,
+        approachCellY: 35,
+        approachX: 252,
+        approachY: 716,
         canSit: false,
         durationRange: [18, 36],
         cooldownSec: 28,
@@ -838,6 +992,70 @@ const OfficeMap = (() => {
         cooldownSec: 34,
       },
       {
+        id: 'f2_library_chair_left',
+        furnitureId: 'libraryChairLeft',
+        furnitureType: 'armchair',
+        furnitureGroup: 'f2_library_sofa',
+        floorId: 'floor-2',
+        activityType: 'lounge_relax',
+        allowedActivities: ['lounge_relax', 'bar_coffee', 'read_book'],
+        label: 'Duduk di kursi perpustakaan',
+        zoneLabel: 'Perpustakaan · Lt. 2',
+        facing: 'right',
+        seatFacing: 'right',
+        approachCellX: 6,
+        approachCellY: 16,
+        approachX: 130,
+        approachY: 328,
+        exitCellX: 6,
+        exitCellY: 16,
+        exitX: 130,
+        exitY: 328,
+        canSit: true,
+        hipX: 158,
+        hipY: 298,
+        seatX: 158,
+        seatY: 298,
+        chairFloor: 318,
+        interactionTarget: { id: 'f2_coffee_table', x: 252, y: 304 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [28, 72],
+        cooldownSec: 34,
+      },
+      {
+        id: 'f2_library_chair_right',
+        furnitureId: 'libraryChairRight',
+        furnitureType: 'armchair',
+        furnitureGroup: 'f2_library_sofa',
+        floorId: 'floor-2',
+        activityType: 'lounge_relax',
+        allowedActivities: ['lounge_relax', 'bar_coffee', 'read_book'],
+        label: 'Duduk di kursi perpustakaan',
+        zoneLabel: 'Perpustakaan · Lt. 2',
+        facing: 'left',
+        seatFacing: 'left',
+        approachCellX: 19,
+        approachCellY: 16,
+        approachX: 382,
+        approachY: 328,
+        exitCellX: 19,
+        exitCellY: 16,
+        exitX: 382,
+        exitY: 328,
+        canSit: true,
+        hipX: 364,
+        hipY: 293,
+        seatX: 364,
+        seatY: 293,
+        chairFloor: 318,
+        interactionTarget: { id: 'f2_coffee_table', x: 252, y: 304 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [28, 72],
+        cooldownSec: 34,
+      },
+      {
         id: 'f2_balcony_nook',
         furnitureId: 'teaLeft',
         furnitureType: 'rattan_chair',
@@ -901,24 +1119,134 @@ const OfficeMap = (() => {
         durationRange: [26, 68],
         cooldownSec: 34,
       },
+      // Empat bantalan duduk di sekitar meja bunga taman indoor Lantai 2 (seating.mjs)
       {
-        id: 'f2_greenhouse_tea',
-        furnitureId: 'f2_greenhouse_tea',
-        furnitureType: 'greenhouse_view',
+        id: 'f2_garden_nw',
+        furnitureId: 'gardenNW',
+        furnitureType: 'floor_cushion',
+        furnitureGroup: 'f2_garden_cushions',
         floorId: 'floor-2',
         activityType: 'greenhouse_relax',
-        allowedActivities: ['greenhouse_relax'],
-        label: 'Menikmati taman indoor',
+        allowedActivities: ['greenhouse_relax', 'lounge_relax', 'bar_coffee'],
+        label: 'Duduk di bantalan meja bunga',
         zoneLabel: 'Taman Indoor · Lt. 2',
-        facing: 'up',
-        seatFacing: 'back',
-        approachCellX: 41,
+        facing: 'right',
+        seatFacing: 'right',
+        approachCellX: 36,
+        approachCellY: 11,
+        approachX: 724,
+        approachY: 239,
+        exitCellX: 36,
+        exitCellY: 11,
+        exitX: 724,
+        exitY: 239,
+        canSit: true,
+        hipX: 762,
+        hipY: 246,
+        seatX: 762,
+        seatY: 246,
+        chairFloor: 266,
+        interactionTarget: { id: 'f2_flower_table', x: 836, y: 268 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [28, 72],
+        cooldownSec: 32,
+      },
+      {
+        id: 'f2_garden_ne',
+        furnitureId: 'gardenNE',
+        furnitureType: 'floor_cushion',
+        furnitureGroup: 'f2_garden_cushions',
+        floorId: 'floor-2',
+        activityType: 'greenhouse_relax',
+        allowedActivities: ['greenhouse_relax', 'lounge_relax', 'bar_coffee'],
+        label: 'Duduk di bantalan meja bunga',
+        zoneLabel: 'Taman Indoor · Lt. 2',
+        facing: 'left',
+        seatFacing: 'left',
+        approachCellX: 47,
+        approachCellY: 11,
+        approachX: 944,
+        approachY: 239,
+        exitCellX: 47,
+        exitCellY: 11,
+        exitX: 944,
+        exitY: 239,
+        canSit: true,
+        hipX: 906,
+        hipY: 246,
+        seatX: 906,
+        seatY: 246,
+        chairFloor: 266,
+        interactionTarget: { id: 'f2_flower_table', x: 836, y: 268 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [28, 72],
+        cooldownSec: 32,
+      },
+      {
+        id: 'f2_garden_sw',
+        furnitureId: 'gardenSW',
+        furnitureType: 'floor_cushion',
+        furnitureGroup: 'f2_garden_cushions',
+        floorId: 'floor-2',
+        activityType: 'greenhouse_relax',
+        allowedActivities: ['greenhouse_relax', 'lounge_relax', 'bar_coffee'],
+        label: 'Duduk di bantalan meja bunga',
+        zoneLabel: 'Taman Indoor · Lt. 2',
+        facing: 'right',
+        seatFacing: 'right',
+        approachCellX: 37,
         approachCellY: 16,
-        approachX: 836,
-        approachY: 334,
-        canSit: false,
-        durationRange: [18, 34],
-        cooldownSec: 30,
+        approachX: 753,
+        approachY: 327,
+        exitCellX: 37,
+        exitCellY: 16,
+        exitX: 753,
+        exitY: 327,
+        canSit: true,
+        hipX: 759,
+        hipY: 292,
+        seatX: 759,
+        seatY: 292,
+        chairFloor: 312,
+        interactionTarget: { id: 'f2_flower_table', x: 836, y: 268 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [28, 72],
+        cooldownSec: 32,
+      },
+      {
+        id: 'f2_garden_se',
+        furnitureId: 'gardenSE',
+        furnitureType: 'floor_cushion',
+        furnitureGroup: 'f2_garden_cushions',
+        floorId: 'floor-2',
+        activityType: 'greenhouse_relax',
+        allowedActivities: ['greenhouse_relax', 'lounge_relax', 'bar_coffee'],
+        label: 'Duduk di bantalan meja bunga',
+        zoneLabel: 'Taman Indoor · Lt. 2',
+        facing: 'left',
+        seatFacing: 'left',
+        approachCellX: 45,
+        approachCellY: 16,
+        approachX: 919,
+        approachY: 327,
+        exitCellX: 45,
+        exitCellY: 16,
+        exitX: 919,
+        exitY: 327,
+        canSit: true,
+        hipX: 913,
+        hipY: 292,
+        seatX: 913,
+        seatY: 292,
+        chairFloor: 312,
+        interactionTarget: { id: 'f2_flower_table', x: 836, y: 268 },
+        chairForeground: false,
+        clipSeated: false,
+        durationRange: [28, 72],
+        cooldownSec: 32,
       },
       {
         id: 'f2_greenhouse_plants',
@@ -1045,23 +1373,50 @@ const OfficeMap = (() => {
       },
     ];
 
-    // Terapkan kalibrasi kustom developer jika tersimpan lokal & lengkapi struktur interaction point V7.
+    // Terapkan kalibrasi kustom developer jika tersimpan lokal dengan validasi versi & batas aman
+    // agar data kalibrasi lama/rusak tidak pernah menggeser hipAnchor keluar dari bantalan furniture.
     let savedCalib = null;
     try {
       const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('mw_office_v7_seats_v1') : null;
-      if (raw) savedCalib = JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.__schemaVersion === 'v7.2') {
+          savedCalib = parsed;
+        } else if (typeof localStorage !== 'undefined') {
+          // Buang kalibrasi lama pra-V7.2 yang berpotensi korup atau menggeser posisi kursi ke lantai.
+          localStorage.removeItem('mw_office_v7_seats_v1');
+        }
+      }
     } catch { /* abaikan */ }
 
     for (const act of activities) {
       const ov = savedCalib?.[act.furnitureId || act.id];
-      if (ov) {
-        if (Number.isFinite(ov.hipX)) act.hipX = act.seatX = ov.hipX;
-        if (Number.isFinite(ov.hipY)) act.hipY = act.seatY = ov.hipY;
-        if (Number.isFinite(ov.approachX)) act.approachX = ov.approachX;
-        if (Number.isFinite(ov.approachY)) act.approachY = ov.approachY;
-        if (Number.isFinite(ov.exitX)) act.exitX = ov.exitX;
-        if (Number.isFinite(ov.exitY)) act.exitY = ov.exitY;
-        if (ov.seatFacing) act.seatFacing = ov.seatFacing;
+      if (ov && act.canSit && Number.isFinite(act.hipX) && Number.isFinite(act.hipY)) {
+        const maxDrift = 48;
+        if (
+          Number.isFinite(ov.hipX) && Number.isFinite(ov.hipY)
+          && Math.hypot(ov.hipX - act.hipX, ov.hipY - act.hipY) <= maxDrift
+        ) {
+          act.hipX = act.seatX = ov.hipX;
+          act.hipY = act.seatY = ov.hipY;
+        }
+        if (
+          Number.isFinite(ov.approachX) && Number.isFinite(ov.approachY)
+          && Math.hypot(ov.approachX - act.approachX, ov.approachY - act.approachY) <= 80
+        ) {
+          act.approachX = ov.approachX;
+          act.approachY = ov.approachY;
+        }
+        if (
+          Number.isFinite(ov.exitX) && Number.isFinite(ov.exitY)
+          && Math.hypot(ov.exitX - (act.exitX ?? act.approachX), ov.exitY - (act.exitY ?? act.approachY)) <= 80
+        ) {
+          act.exitX = ov.exitX;
+          act.exitY = ov.exitY;
+        }
+        if (ov.seatFacing && ['front', 'back', 'left', 'right'].includes(ov.seatFacing)) {
+          act.seatFacing = ov.seatFacing;
+        }
       }
       act.floor = act.floorId === 'floor-2' ? 2 : 1;
       act.capacity = act.capacity || 1;
@@ -1081,14 +1436,23 @@ const OfficeMap = (() => {
       }
       clearRect(act.approachCellX, act.approachCellY, act.approachCellX, act.approachCellY);
     }
-    // Pastikan akses keluar-masuk ke depan arcade dan kursi meeting selatan terbuka mulus
-    clearRect(75, 41, 80, 41);
+    // Pastikan akses keluar-masuk ke arcade.entry [1606,824] dan kursi meeting selatan terbuka mulus
     clearRect(80, 41, 80, 45);
     clearRect(3, 45, 16, 45);
     clearRect(16, 37, 16, 45);
 
     const validSpots = (list, floorId) => list
-      .filter(([x, y]) => y >= 0 && y < ROWS && x >= 0 && x < COLS && blocked[y][x] === 0)
+      .filter(([x, y]) => {
+        if (y < 0 || y >= ROWS || x < 0 || x >= COLS || blocked[y][x] !== 0) return false;
+        const w = cellToWorld(x, y, CELL);
+        if (floorId === 'floor-1' && typeof OfficeRecreation !== 'undefined') {
+          if (OfficeRecreation.blocked(1, w.x, w.y, 4)) return false;
+        }
+        if (typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.()) {
+          if (!OfficeGlass.canMoveStatic(floorId, [w.x, w.y], [w.x, w.y], 6)) return false;
+        }
+        return true;
+      })
       .map(([x, y]) => ({ x, y, floorId }));
 
     // Zona aktivitas Lantai 1 & Lantai 2
@@ -1138,7 +1502,7 @@ const OfficeMap = (() => {
         id: 'arcade',
         floorId: 'floor-1',
         label: 'Area Game · Lt. 1',
-        spots: validSpots([[60, 42], [65, 40], [65, 45], [71, 44], [76, 41], [77, 45]], 'floor-1'),
+        spots: validSpots([[59, 42], [65, 45], [69, 44], [77, 45], [80, 42]], 'floor-1'),
       },
       {
         id: 'f2_library',
@@ -1169,9 +1533,25 @@ const OfficeMap = (() => {
 
     // Titik istirahat nyaman untuk akun offline / kuota habis (Lantai 1)
     const restSpots = validSpots([
-      [23, 37], [33, 41], [19, 37], [71, 44], [77, 45],
+      [23, 37], [33, 41], [19, 37], [69, 44], [77, 45],
       [65, 45], [10, 36], [14, 36], [16, 41], [54, 39],
     ], 'floor-1');
+
+    // Registry kursi santai terpadu (terpisah dari kursi kerja desks[]) untuk OfficeSeating V7.2.
+    const seats = activities
+      .filter((a) => a.canSit && Number.isFinite(a.hipX) && Number.isFinite(a.hipY))
+      .map((a) => ({
+        name: a.furnitureId || a.id,
+        activityId: a.id,
+        floor: a.floor,
+        floorId: a.floorId,
+        hip: [a.hipX, a.hipY],
+        facing: a.seatFacing || 'front',
+        approach: [a.approachX, a.approachY],
+        approachCell: [a.approachCellX, a.approachCellY],
+        zone: a.furnitureGroup || a.zoneLabel || 'office',
+        furnitureType: a.furnitureType,
+      }));
 
     const wanderSpots = zones.flatMap((z) => z.spots);
 
@@ -1185,6 +1565,7 @@ const OfficeMap = (() => {
       stairs,
       blocked,
       desks,
+      seats,
       activities,
       zones,
       spawnSpots,
@@ -1221,15 +1602,44 @@ const OfficeMap = (() => {
     return map.spawnSpots[0] ?? { x: 41, y: 40 };
   }
 
+  function floorCellWorld(pt, fId, cell = CELL) {
+    const w = cellToWorld(pt.x, pt.y, cell);
+    // Lorong antara baris 1 dan baris 2 meja utama Lantai 1 (y = 656 tepat di antara roda kursi & monitor).
+    if (fId === 'floor-1' && pt.y === 32 && pt.x >= 18 && pt.x <= 32) w.y = 656;
+    // Celah rak di sisi kanan dalam Meeting Room V8.1 (x = 264, bebas dari meja & kaca kanan x = 308).
+    if (fId === 'floor-1' && pt.x === 13 && pt.y >= 37 && pt.y <= 44) w.x = 264;
+    // Lorong selatan di dalam Meeting Room V8.1 (y = 900, bebas dari kaca selatan y = 912).
+    if (fId === 'floor-1' && pt.y === 44 && pt.x >= 4 && pt.x <= 13) w.y = 900;
+    // Lorong utara tepat di luar Meeting Room V8.1 (y = 718, bebas dari kaca utara y = 738).
+    if (fId === 'floor-1' && pt.y === 35 && pt.x >= 2 && pt.x <= 16) w.y = 718;
+    // Lorong dalam Studio Room V8.1 (y = 715, bebas dari kaca selatan y = 728).
+    if (fId === 'floor-1' && pt.y === 35 && pt.x >= 50 && pt.x <= 68) w.y = 715;
+    // Lorong luar selatan Studio Room V8.1 (y = 749, bebas dari kaca selatan y = 736).
+    if (fId === 'floor-1' && pt.y === 37 && pt.x >= 50 && pt.x <= 62) w.y = 749;
+    // Celah aman tepat di antara rak pajangan (y=821) & foosball (y=831) pada Lantai 1.
+    if (fId === 'floor-1' && pt.y === 41 && pt.x >= 63 && pt.x <= 69) w.y = 826;
+    // Lorong sisi kanan Lantai 1 lurus menuju arcade.entry (x = 1606).
+    if (fId === 'floor-1' && pt.x === 80 && pt.y >= 41 && pt.y <= 45) w.x = 1606;
+    // Lorong selatan ruang game tepat di y = 916 (bebas dari foosball 909 & beanbag hijau 904).
+    if (fId === 'floor-1' && pt.y === 45 && pt.x >= 59 && pt.x <= 80) w.y = 916;
+    // Lorong dalam Focus Room Lantai 2 V8.1 (y = 323, bebas dari kaca selatan y = 336).
+    if (fId === 'floor-2' && pt.y === 15 && pt.x >= 56 && pt.x <= 65) w.y = 323;
+    // Lorong luar selatan Focus Room Lantai 2 V8.1 (y = 357, bebas dari kaca selatan y = 344).
+    if (fId === 'floor-2' && pt.y === 17 && pt.x >= 54 && pt.x <= 66) w.y = 357;
+    return w;
+  }
+
   /**
-   * A* Pathfinding 4-arah di atas grid walkable satu lantai.
+   * A* Pathfinding 4-arah di atas grid walkable satu lantai, menghormati sekat kaca V8.1.
    */
-  function findPath(map, sx, sy, gx, gy, avoidSet = null, floorId = null) {
+  function findPath(map, sx, sy, gx, gy, avoidSet = null, floorId = null, roomScope = undefined) {
     const start = nearestWalkable(map, sx, sy, floorId);
     const goal = nearestWalkable(map, gx, gy, floorId);
     if (start.x === goal.x && start.y === goal.y) return [];
 
     const bounds = floorId ? floorRowBounds(map, floorId) : { minRow: 0, maxRow: map.rows - 1 };
+    const useGlass = Boolean(floorId && typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.());
+    const cell = map.cell || CELL;
     const key = (x, y) => y * map.cols + x;
     const startK = key(start.x, start.y);
     const goalK = key(goal.x, goal.y);
@@ -1271,11 +1681,17 @@ const OfficeMap = (() => {
       const cx = cur % map.cols;
       const cy = Math.floor(cur / map.cols);
       const curG = gScore.get(cur) ?? 0;
+      const curW = useGlass ? floorCellWorld({ x: cx, y: cy }, floorId, cell) : null;
 
       for (const [dx, dy] of dirs) {
         const nx = cx + dx;
         const ny = cy + dy;
         if (ny < bounds.minRow || ny > bounds.maxRow || !isWalkable(map, nx, ny)) continue;
+        if (useGlass) {
+          const nextW = floorCellWorld({ x: nx, y: ny }, floorId, cell);
+          if (!OfficeGlass.canMoveStatic(floorId, [curW.x, curW.y], [nextW.x, nextW.y], 6)) continue;
+          if (roomScope !== undefined && OfficeGlass.roomOfPoint(floorId, nextW.x, nextW.y) !== roomScope) continue;
+        }
         const nk = key(nx, ny);
         if (closed.has(nk)) continue;
         const penalty = avoidSet && nk !== goalK && avoidSet.has(nk) ? 3 : 0;
@@ -1296,7 +1712,8 @@ const OfficeMap = (() => {
 
   function pushUniquePoint(list, pt) {
     const prev = list[list.length - 1];
-    if (prev && Math.hypot(prev.x - pt.x, prev.y - pt.y) < 0.75) {
+    // Jangan pernah menyatukan atau menghapus waypoint portal pintu!
+    if (prev && !pt.doorPortal && !prev.doorPortal && Math.hypot(prev.x - pt.x, prev.y - pt.y) < 0.75) {
       prev.x = pt.x;
       prev.y = pt.y;
       if (pt.floorTransition) prev.floorTransition = pt.floorTransition;
@@ -1308,44 +1725,147 @@ const OfficeMap = (() => {
   }
 
   /**
-   * Pathfinding lintas dua lantai:
-   * - Satu lantai sama: A* lokal di lantai tersebut.
-   * - Berbeda lantai: A* ke landing awal -> waypoint berurutan di jalur tangga (naik kanan / turun kiri) -> A* dari landing tujuan.
+   * Pathfinding lintas dua lantai & ruangan kaca V8.1:
+   * - Satu ruang sama: A* lokal tanpa memotong sekat kaca.
+   * - Keluar/masuk ruangan kaca: otomatis melewati 3 titik portal pintu (0->1->2 untuk utara, 2->1->0 untuk selatan).
+   * - Berbeda lantai: A* ke landing awal -> tangga dua jalur -> A* ke tujuan.
    */
   function findMultiFloorPath(map, startWorld, goalWorld, startFloor, goalFloor, avoidSet = null, goalCellHint = null) {
     const cell = map.cell || CELL;
     const sFloor = startFloor || floorIdForY(startWorld.y);
     const gFloor = goalFloor || floorIdForY(goalWorld.y);
-    const sCell = worldToCell(startWorld.x, startWorld.y, cell);
-    const gCell = goalCellHint || worldToCell(goalWorld.x, goalWorld.y, cell);
+    const useGlass = typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.();
 
-    const floorCellWorld = (pt, fId) => {
-      const w = cellToWorld(pt.x, pt.y, cell);
-      // Lorong antara baris 1 dan baris 2 meja utama Lantai 1 (y = 656 tepat di antara roda kursi & monitor).
-      if (fId === 'floor-1' && pt.y === 32 && pt.x >= 18 && pt.x <= 32) w.y = 656;
-      return w;
+    const nearestWalkableInZone = (wx, wy, fId, zone, cellHint = null) => {
+      const base = cellHint || worldToCell(wx, wy, cell);
+      const bounds = floorRowBounds(map, fId);
+      const okCell = (cx, cy) => {
+        if (cy < bounds.minRow || cy > bounds.maxRow || !isWalkable(map, cx, cy)) return false;
+        if (!useGlass) return true;
+        const w = floorCellWorld({ x: cx, y: cy }, fId, cell);
+        if (!OfficeGlass.canMoveStatic(fId, [w.x, w.y], [w.x, w.y], 6)) return false;
+        return zone === undefined || OfficeGlass.roomOfPoint(fId, w.x, w.y) === zone;
+      };
+      if (okCell(base.x, base.y)) return base;
+      for (let r = 1; r <= 10; r++) {
+        let best = null;
+        let bestD = Infinity;
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+            const nx = base.x + dx;
+            const ny = base.y + dy;
+            if (!okCell(nx, ny)) continue;
+            const w = floorCellWorld({ x: nx, y: ny }, fId, cell);
+            const d = Math.hypot(w.x - wx, w.y - wy);
+            if (d < bestD) { bestD = d; best = { x: nx, y: ny }; }
+          }
+        }
+        if (best) return best;
+      }
+      return nearestWalkable(map, base.x, base.y, fId);
     };
 
-    const routeOnFloor = (fromCell, toCell, fId, finalPt) => {
-      const startN = nearestWalkable(map, fromCell.x, fromCell.y, fId);
-      const goalN = nearestWalkable(map, toCell.x, toCell.y, fId);
-      const cells = findPath(map, startN.x, startN.y, goalN.x, goalN.y, avoidSet, fId);
+    const routeSameZone = (fromPt, toPt, fId, zone, toCellHint = null) => {
+      // Coba lintasan lurus cepat dalam zona yang sama jika bebas hambatan (misal portal -> titik kursi di dekatnya).
+      if (
+        useGlass
+        && Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y) <= 44
+        && OfficeGlass.canMoveStatic(fId, [fromPt.x, fromPt.y], [toPt.x, toPt.y], 6)
+        && (fId !== 'floor-1' || typeof OfficeRecreation === 'undefined' || OfficeRecreation.safeSegment(1, [fromPt.x, fromPt.y], [toPt.x, toPt.y], 4))
+      ) {
+        return [{ x: toPt.x, y: toPt.y, floorId: fId, onStairs: false, stairDir: null }];
+      }
+      const startN = nearestWalkableInZone(fromPt.x, fromPt.y, fId, zone);
+      const goalN = nearestWalkableInZone(toPt.x, toPt.y, fId, zone, toCellHint);
+      const cells = findPath(map, startN.x, startN.y, goalN.x, goalN.y, avoidSet, fId, zone);
       const reached = (startN.x === goalN.x && startN.y === goalN.y)
         || (cells.length > 0 && cells[cells.length - 1].x === goalN.x && cells[cells.length - 1].y === goalN.y);
       if (!reached) return null;
       const out = [];
       for (const c of cells) {
-        const w = floorCellWorld(c, fId);
+        const w = floorCellWorld(c, fId, cell);
         pushUniquePoint(out, { x: w.x, y: w.y, floorId: fId, onStairs: false, stairDir: null });
       }
-      if (finalPt) {
-        pushUniquePoint(out, { x: finalPt.x, y: finalPt.y, floorId: fId, onStairs: false, stairDir: null });
+      pushUniquePoint(out, { x: toPt.x, y: toPt.y, floorId: fId, onStairs: false, stairDir: null });
+
+      // Validasi segmen terhadap footprints ruang game Lantai 1 & sekat kaca statis V8.1.
+      let prev = [fromPt.x, fromPt.y];
+      if (fId === 'floor-1' && typeof OfficeRecreation !== 'undefined') {
+        const startClean = !OfficeRecreation.blocked(1, prev[0], prev[1], 4);
+        if (startClean) {
+          let p = prev;
+          for (const wp of out) {
+            if (!OfficeRecreation.safeSegment(1, p, [wp.x, wp.y], 4)) return null;
+            p = [wp.x, wp.y];
+          }
+        }
+      }
+      if (useGlass) {
+        let p = prev;
+        const startWallOk = OfficeGlass.canMoveStatic(fId, p, p, 6);
+        if (startWallOk) {
+          for (const wp of out) {
+            if (!OfficeGlass.canMoveStatic(fId, p, [wp.x, wp.y], 6)) return null;
+            p = [wp.x, wp.y];
+          }
+        }
       }
       return out;
     };
 
+    const routeOnFloor = (fromPt, toPt, fId, toCellHint = null) => {
+      if (!useGlass) {
+        return routeSameZone(fromPt, toPt, fId, undefined, toCellHint);
+      }
+      const startRoom = OfficeGlass.roomOfPoint(fId, fromPt.x, fromPt.y);
+      const goalRoom = OfficeGlass.roomOfPoint(fId, toPt.x, toPt.y);
+      if (startRoom === goalRoom) {
+        return routeSameZone(fromPt, toPt, fId, startRoom, toCellHint);
+      }
+      const combined = [];
+      let cur = { x: fromPt.x, y: fromPt.y };
+
+      // 1. Jika memulai di dalam ruangan kaca, keluar lewat portal pintu ruangan tersebut dulu.
+      if (startRoom) {
+        const seqOut = OfficeGlass.portalSequence(startRoom, false);
+        if (!seqOut) return null;
+        const [inner, threshold, outer] = seqOut;
+        const legIn = routeSameZone(cur, { x: inner[0], y: inner[1] }, fId, startRoom);
+        if (!legIn) return null;
+        for (const p of legIn) pushUniquePoint(combined, p);
+        pushUniquePoint(combined, { x: inner[0], y: inner[1], floorId: fId, onStairs: false, stairDir: null, doorPortal: startRoom, doorStage: 'approach', doorDir: 'out' });
+        pushUniquePoint(combined, { x: threshold[0], y: threshold[1], floorId: fId, onStairs: false, stairDir: null, doorPortal: startRoom, doorStage: 'threshold', doorDir: 'out' });
+        pushUniquePoint(combined, { x: outer[0], y: outer[1], floorId: fId, onStairs: false, stairDir: null, doorPortal: startRoom, doorStage: 'clear', doorDir: 'out' });
+        cur = { x: outer[0], y: outer[1] };
+      }
+
+      // 2. Jika tujuan berada di dalam ruangan kaca, menuju portal luarnya lalu masuk lewat 3 titik portal.
+      if (goalRoom) {
+        const seqIn = OfficeGlass.portalSequence(goalRoom, true);
+        if (!seqIn) return null;
+        const [outer, threshold, inner] = seqIn;
+        const legOpen = routeSameZone(cur, { x: outer[0], y: outer[1] }, fId, null);
+        if (!legOpen) return null;
+        for (const p of legOpen) pushUniquePoint(combined, p);
+        pushUniquePoint(combined, { x: outer[0], y: outer[1], floorId: fId, onStairs: false, stairDir: null, doorPortal: goalRoom, doorStage: 'approach', doorDir: 'in' });
+        pushUniquePoint(combined, { x: threshold[0], y: threshold[1], floorId: fId, onStairs: false, stairDir: null, doorPortal: goalRoom, doorStage: 'threshold', doorDir: 'in' });
+        pushUniquePoint(combined, { x: inner[0], y: inner[1], floorId: fId, onStairs: false, stairDir: null, doorPortal: goalRoom, doorStage: 'clear', doorDir: 'in' });
+        const legGoal = routeSameZone({ x: inner[0], y: inner[1] }, toPt, fId, goalRoom, toCellHint);
+        if (!legGoal) return null;
+        for (const p of legGoal) pushUniquePoint(combined, p);
+        return combined;
+      }
+
+      // 3. Tujuan di ruang terbuka setelah keluar dari ruangan kaca.
+      const legFinal = routeSameZone(cur, toPt, fId, null, toCellHint);
+      if (!legFinal) return null;
+      for (const p of legFinal) pushUniquePoint(combined, p);
+      return combined;
+    };
+
     if (sFloor === gFloor) {
-      return routeOnFloor(sCell, gCell, sFloor, goalWorld);
+      return routeOnFloor(startWorld, goalWorld, sFloor, goalCellHint);
     }
 
     const stair = map.stairs;
@@ -1355,10 +1875,10 @@ const OfficeMap = (() => {
     const laneX = goingUp ? stair.upLaneX : stair.downLaneX;
     const stairDir = goingUp ? 'up' : 'down';
 
-    const leg1 = routeOnFloor(sCell, { x: entry.cellX, y: entry.cellY }, sFloor, { x: laneX, y: entry.y });
+    const leg1 = routeOnFloor(startWorld, { x: laneX, y: entry.y }, sFloor, { x: entry.cellX, y: entry.cellY });
     if (!leg1) return null;
 
-    const leg3 = routeOnFloor({ x: exit.cellX, y: exit.cellY }, gCell, gFloor, goalWorld);
+    const leg3 = routeOnFloor({ x: laneX, y: exit.y }, goalWorld, gFloor, goalCellHint);
     if (!leg3) return null;
 
     const waypoints = [...leg1];
@@ -1427,7 +1947,7 @@ const OfficeMap = (() => {
 
   function saveCalibration(map) {
     if (!map?.activities) return {};
-    const out = {};
+    const out = { __schemaVersion: 'v7.2' };
     for (const act of map.activities) {
       const k = act.furnitureId || act.id;
       if (!act.canSit) continue;

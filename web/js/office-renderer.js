@@ -128,8 +128,8 @@ const OfficeRenderer = (() => {
       const cell = map?.cell || OfficeMap.CELL;
       const { scale, drawW, drawH } = drawDims(characterScale);
       const [, originY] = OfficeSprites.getOrigin();
-      const x = typeof ch.wx === 'number' ? ch.wx : (ch.tx + 0.5) * cell;
-      const floorY = typeof ch.wy === 'number' ? ch.wy : (ch.ty + 0.72) * cell;
+      const x = typeof ch.navX === 'number' && !pose.seated ? ch.navX : (typeof ch.wx === 'number' ? ch.wx : (ch.tx + 0.5) * cell);
+      const floorY = typeof ch.navY === 'number' && !pose.seated ? ch.navY : (typeof ch.wy === 'number' ? ch.wy : (ch.ty + 0.72) * cell);
       const drawTopY = floorY - drawH * originY;
       const sit = pose.sitProgress || 0;
       const deskFallback = map?.desks?.[ch.deskIndex] ? {
@@ -172,17 +172,22 @@ const OfficeRenderer = (() => {
       // Kursi furniture V7 (bean bag TV, sofa, armchair, kursi rotan, bar stool):
       // Pakai titik panggul (hipAnchor) tepat di atas bantalan; frame 0 sit dimulai di (entryX, entryY - 30*scale)
       // agar kaki cocok 1:1 dengan langkah akhir V4 tanpa lonjakan vertikal.
-      if (seat.kind === 'activity' && Number.isFinite(seat.hipX) && Number.isFinite(seat.hipY) && !seat.chairForeground) {
+      if (seat.kind === 'activity' && Number.isFinite(seat.hipX) && Number.isFinite(seat.hipY) && !seat.clipSeated) {
         const standingExit = ch.animState === OfficeCharacters.STATES?.STANDING_UP;
         const entryX = standingExit ? (seat.exitX ?? seat.approachX) : seat.approachX;
         const entryY = standingExit ? (seat.exitY ?? seat.approachY) : seat.approachY;
         const startHipY = entryY - 30 * scale;
         const hipX = entryX + (seat.hipX - entryX) * e;
         const hipY = startHipY + (seat.hipY - startHipY) * e;
-        const v7TopY = hipY - 108 * scale;
+        // Gunakan offset panggul terukur per avatar untuk V6 (jangan pakai jangkar kaki [48,138] sebagai panggul!).
+        const hipOffsetPx = pose?.isV6 && typeof OfficeSeating !== 'undefined' && typeof OfficeSeating.getV6HipOffset === 'function'
+          ? OfficeSeating.getV6HipOffset(ch.spriteId, ch.v6Clip)
+          : 108;
+        const v7TopY = hipY - hipOffsetPx * scale;
         const cushionShadowY = hipY + 15 * (1 - e) + 2;
-        const chairSort = seat.chairFloor || (seat.hipY + 18);
+        const chairSort = seat.chairForeground && seat.backW ? (seat.hipY + 18) : (seat.chairFloor || (seat.hipY + 18));
         const sortY = entryY + (chairSort - entryY) * e;
+        const fgAlpha = seat.chairForeground && seat.backW ? Math.min(1, e * 1.4) : 0;
         return {
           x: hipX,
           floorY: cushionShadowY,
@@ -192,7 +197,7 @@ const OfficeRenderer = (() => {
           bottomY: hipY + 24 * scale,
           sortY,
           clipBottomY: null,
-          chairAlpha: 0,
+          chairAlpha: fgAlpha,
           shadowAlpha: 1,
           isCushionShadow: true,
           seat,
@@ -560,6 +565,10 @@ const OfficeRenderer = (() => {
       if (mapImg && env && typeof OfficeFurniture !== 'undefined') {
         OfficeFurniture.draw(ctx, map, characters, activeDesks, env, clock, mapImg);
       }
+      // Bayangan lantai & rel pintu geser Office V8.1 di atas lantai, di bawah seluruh karakter
+      if (typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.()) {
+        OfficeGlass.paintAllShadows(ctx);
+      }
 
       // 3. Depth sorting gabungan: karakter V4, sandaran kursi, dan pagar tangga/balkon
       const drawList = [];
@@ -615,9 +624,20 @@ const OfficeRenderer = (() => {
           }
         }
       }
+      // Lapisan kaca V8.1 per ruangan: north sebelum penghuni di dalam, south setelah penghuni di dalam (depth sorting nyata)
+      if (typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.()) {
+        for (const room of OfficeGlass.rooms()) {
+          drawList.push({ kind: 'glass_layer', sortY: room.y, order: 0.5, room, layer: 'north' });
+          drawList.push({ kind: 'glass_layer', sortY: room.y + room.h, order: 1.5, room, layer: 'south' });
+        }
+      }
       drawList.sort((a, b) => (a.sortY - b.sortY) || (a.order - b.order));
 
       for (const entry of drawList) {
+        if (entry.kind === 'glass_layer') {
+          OfficeGlass.paintRoomLayer(ctx, entry.room, entry.layer, env);
+          continue;
+        }
         if (entry.kind === 'pet') {
           OfficePet.draw(ctx, env);
           continue;
@@ -666,9 +686,57 @@ const OfficeRenderer = (() => {
           ctx.restore();
         }
 
+        // Validasi akhir tahap renderer sebelum menggambar frame duduk ke canvas:
+        // dilarang keras menggambar pose duduk di luar hipAnchor atau tanpa kursi/klaim sah.
+        let finalAnim = anim;
+        let finalCx = cx;
+        let finalFootY = footY;
+        let finalDrawTopY = drawTopY;
+        const seatedDrawAttempt = Boolean(
+          finalAnim.seated
+          || (finalAnim.isV7 && typeof OfficeSeating !== 'undefined' && OfficeSeating.isSeatedClip(finalAnim.v7Clip, 'v7'))
+          || (finalAnim.isV6 && typeof OfficeSeating !== 'undefined' && OfficeSeating.isSeatedClip(ch.v6Clip, 'v6'))
+          || (!finalAnim.isV7 && !finalAnim.isV6 && typeof OfficeSeating !== 'undefined' && OfficeSeating.isSeatedClip(finalAnim.clipName, 'v4')),
+        );
+        if (seatedDrawAttempt && ch.seatTarget?.kind !== 'desk' && typeof OfficeSeating !== 'undefined' && OfficeSeating.getManager?.()) {
+          const checkAnchorY = finalAnim.isHipAnchored ? (entry.item.hipY ?? finalFootY) : (entry.item.hipY ?? finalFootY);
+          const checkEngine = finalAnim.isV7 ? 'v7' : finalAnim.isV6 ? 'v6' : 'v4';
+          const checkClip = finalAnim.isV7 ? finalAnim.v7Clip : finalAnim.isV6 ? ch.v6Clip : finalAnim.clipName;
+          const v = OfficeSeating.validateSeatedRender(ch, {
+            renderX: finalCx,
+            renderY: checkAnchorY,
+            engine: checkEngine,
+            clipName: checkClip,
+          });
+          if (!v.ok) {
+            const safeX = Number.isFinite(ch.navX) ? ch.navX : finalCx;
+            const safeY = Number.isFinite(ch.navY) ? ch.navY : finalFootY;
+            const spec = OfficeSprites.getFrameSpec();
+            const safeDir = ch.dir || 'down';
+            const idleClip = OfficeSprites.getAnimations(ch.spriteId)?.[`idle_${safeDir}`] || { frames: [1], flipX: false };
+            const f0 = idleClip.frames[0];
+            finalCx = safeX;
+            finalFootY = safeY;
+            finalDrawTopY = safeY - drawH * OfficeSprites.getOrigin()[1];
+            finalAnim = {
+              image: OfficeSprites.getSpritesheetImage(ch.spriteId),
+              sx: (f0 % spec.columns) * spec.frameWidth,
+              sy: Math.floor(f0 / spec.columns) * spec.frameHeight,
+              sw: spec.frameWidth,
+              sh: spec.frameHeight,
+              flipX: Boolean(idleClip.flipX),
+              clipName: `idle_${safeDir}`,
+              seated: false,
+              isV7: false,
+              isV6: false,
+              assetVersion: 'V4',
+            };
+          }
+        }
+
         // Gambar frame V7 via OfficeV7.draw, atau V4/V6 tajam (nearest-neighbor, tanpa bounce/rotasi/stretch)
-        const spriteImg = anim.image || OfficeSprites.getSpritesheetImage(ch.spriteId);
-        if (anim.isV7 && anim.v7Pages && typeof OfficeV7 !== 'undefined' && typeof OfficeSprites.getV7Manifest === 'function') {
+        const spriteImg = finalAnim.image || OfficeSprites.getSpritesheetImage(ch.spriteId);
+        if (finalAnim.isV7 && finalAnim.v7Pages && typeof OfficeV7 !== 'undefined' && typeof OfficeSprites.getV7Manifest === 'function') {
           ctx.save();
           ctx.imageSmoothingEnabled = false;
           const baseAlpha = ch.status === 'offline' ? 0.62 : 1;
@@ -676,17 +744,20 @@ const OfficeRenderer = (() => {
           if (env?.darkness > 0 && env.prefs?.lighting !== false && 'filter' in ctx) {
             ctx.filter = 'brightness(' + (1 - 0.11 * env.darkness) + ') saturate(' + (1 - 0.08 * env.darkness) + ')';
           }
-          const anchorY = anim.isHipAnchored ? (entry.item.hipY ?? footY) : footY;
+          const anchorY = finalAnim.isHipAnchored ? (entry.item.hipY ?? finalFootY) : finalFootY;
+          const drawScale = finalAnim.v7Scale
+            ? finalAnim.v7Scale * (characterScale / 1.3)
+            : (entry.item.scale || drawDims(characterScale).scale);
           OfficeV7.draw(
             ctx,
             OfficeSprites.getV7Manifest(),
-            anim.v7Pages,
-            anim.v7Clip,
-            anim.v7ElapsedMs,
-            Math.round(cx),
+            finalAnim.v7Pages,
+            finalAnim.v7Clip,
+            finalAnim.v7ElapsedMs,
+            Math.round(finalCx),
             Math.round(anchorY),
-            entry.item.scale || drawDims(characterScale).scale,
-            Boolean(anim.flipX),
+            drawScale,
+            Boolean(finalAnim.flipX),
           );
           ctx.restore();
         } else if (spriteImg) {
@@ -699,26 +770,26 @@ const OfficeRenderer = (() => {
             ctx.filter = 'brightness(' + (1 - 0.11 * env.darkness) + ') saturate(' + (1 - 0.08 * env.darkness) + ')';
           }
 
-          if (clipBottomY !== null && !anim.isV6 && !anim.isV7) {
+          if (clipBottomY !== null && !finalAnim.isV6 && !finalAnim.isV7 && finalAnim.seated) {
             ctx.beginPath();
             ctx.rect(
-              Math.round(cx - drawW),
-              Math.round(drawTopY - 8),
+              Math.round(finalCx - drawW),
+              Math.round(finalDrawTopY - 8),
               drawW * 2,
-              Math.max(0, Math.round(clipBottomY - (drawTopY - 8))),
+              Math.max(0, Math.round(clipBottomY - (finalDrawTopY - 8))),
             );
             ctx.clip();
           }
 
-          ctx.translate(Math.round(cx), Math.round(drawTopY));
-          if (anim.flipX) ctx.scale(-1, 1);
+          ctx.translate(Math.round(finalCx), Math.round(finalDrawTopY));
+          if (finalAnim.flipX) ctx.scale(-1, 1);
           const dx = Math.round(-drawW * originX);
           ctx.drawImage(
             spriteImg,
-            anim.sx,
-            anim.sy,
-            anim.sw,
-            anim.sh,
+            finalAnim.sx,
+            finalAnim.sy,
+            finalAnim.sw,
+            finalAnim.sh,
             dx,
             0,
             drawW,
@@ -746,13 +817,28 @@ const OfficeRenderer = (() => {
 
       if (opts.debugSeating && map) {
         drawDebugSeating(ctx, map, opts.debugSelectedId || null);
+        if (typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.()) {
+          OfficeGlass.drawDebug(ctx, map, characters, petEnt);
+        }
       }
 
       ctx.restore(); // keluar dari world transform
 
+      // Overlay diagnostik agen (screen-space, tajam pada semua zoom) ketika debugSeating aktif.
+      if (opts.debugSeating && map) {
+        drawDebugAgentOverlay(ctx, placements, selectedId, map);
+      }
+
       // 4. Screen-space crisp floor labels, name tags & status indicators (selalu tajam pada zoom berapa pun)
       ctx.imageSmoothingEnabled = true;
       drawFloorLabels(map);
+
+      // Proyeksikan zona layar TV & arcade ke ruang layar agar label nama tidak menutupinya.
+      const noLabelScreenBoxes = (typeof OfficeRecreation !== 'undefined' ? OfficeRecreation.noLabelRects : []).map((r) => {
+        const tl = worldToScreen(r.x, r.y);
+        const br = worldToScreen(r.x + r.w, r.y + r.h);
+        return { id: r.id, left: tl.x, top: tl.y, right: br.x, bottom: br.y, cx: (tl.x + br.x) / 2 };
+      });
 
       // Reserve screen space for high-priority labels first; never suppress approvals.
       const priority = ({ ch }) => ch.status === 'approval' ? 6 : ch.id === selectedId ? 5
@@ -784,8 +870,20 @@ const OfficeRenderer = (() => {
         const working = ch.status === 'working' && ch.animState === OfficeCharacters.STATES?.WORKING;
         const showStatus = showName && (working || ch.status === 'completed');
         if (!showName && !approval && !isSelected) continue;
-        const px0 = Math.round(Math.max(3, Math.min(width - pillW - 3, pos.x - pillW / 2)));
-        const py0 = Math.round(pos.y - (showName ? pillH + 5 : 0));
+        let px0 = Math.round(Math.max(3, Math.min(width - pillW - 3, pos.x - pillW / 2)));
+        let py0 = Math.round(pos.y - (showName ? pillH + 5 : 0));
+        // Jika label nama menutupi layar TV atau arcade, geser rapi ke samping!
+        if (showName && noLabelScreenBoxes.length) {
+          for (const scr of noLabelScreenBoxes) {
+            if (px0 < scr.right + 4 && px0 + pillW > scr.left - 4 && py0 < scr.bottom + 4 && py0 + pillH > scr.top - 4) {
+              const shiftLeft = pos.x <= scr.cx;
+              const sideX = shiftLeft ? (scr.left - pillW - 8) : (scr.right + 8);
+              px0 = Math.round(Math.max(3, Math.min(width - pillW - 3, sideX)));
+              py0 = Math.round(Math.max(3, Math.min(height - pillH - 3, pos.y + 4)));
+              break;
+            }
+          }
+        }
         const extra = approval ? 31 : showStatus ? 27 : 0;
         const half = Math.max(pillW / 2, approval ? 70 : showStatus ? 42 : 0);
         const box = {
@@ -972,6 +1070,35 @@ const OfficeRenderer = (() => {
           if (map.blocked[r][col]) c.fillRect(col * cell, r * cell, cell, cell);
         }
       }
+      // 1b. Footprints presisi ruang game Lantai 1 + jalur approach arcade + zona layar TV/arcade
+      if (typeof OfficeRecreation !== 'undefined') {
+        c.fillStyle = 'rgba(249, 115, 22, 0.22)';
+        c.strokeStyle = 'rgba(249, 115, 22, 0.9)';
+        c.lineWidth = 1.4;
+        for (const [l, t, r, b] of OfficeRecreation.footprints) {
+          c.fillRect(l, t, r - l, b - t);
+          c.strokeRect(l, t, r - l, b - t);
+        }
+        const lane = OfficeRecreation.approach(4);
+        if (lane) {
+          c.strokeStyle = '#84cc16';
+          c.lineWidth = 2;
+          c.beginPath();
+          lane.forEach(([x, y], idx) => (idx === 0 ? c.moveTo(x, y) : c.lineTo(x, y)));
+          c.stroke();
+          const [fx, fy] = OfficeRecreation.arcade.feet;
+          c.fillStyle = '#84cc16';
+          c.beginPath();
+          c.arc(fx, fy, 5, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.strokeStyle = 'rgba(232, 121, 249, 0.85)';
+        c.setLineDash([4, 3]);
+        for (const nr of OfficeRecreation.noLabelRects) {
+          c.strokeRect(nr.x, nr.y, nr.w, nr.h);
+        }
+        c.setLineDash([]);
+      }
       // 2. Setiap titik interaksi furniture (approach, hip, exit, arah, target, status terisi)
       const dirVec = { back: [0, -18], up: [0, -18], front: [0, 18], down: [0, 18], left: [-18, 0], right: [18, 0] };
       for (const act of map.activities || []) {
@@ -1053,6 +1180,70 @@ const OfficeRenderer = (() => {
         c.textBaseline = 'middle';
         c.fillText(label, anchorX, anchorY - 16);
       }
+      c.restore();
+    }
+
+    function drawDebugAgentOverlay(c, placements, selectedAgentId, map) {
+      if (!placements?.length) return;
+      const mgr = typeof OfficeSeating !== 'undefined' ? OfficeSeating.getManager?.() : null;
+      const ver = typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.()
+        ? `v8.1 (${typeof OfficeSeating !== 'undefined' ? OfficeSeating.BUILD_VERSION : 'v7.2'})`
+        : (typeof OfficeSeating !== 'undefined' ? OfficeSeating.BUILD_VERSION : 'v7.2');
+      const roomSummary = typeof OfficeGlass !== 'undefined' && OfficeGlass.hasEngine?.()
+        ? OfficeGlass.listRoomStatuses(placements.map((p) => p.ch), map)
+          .map((rs) => `${rs.roomId}:${rs.doorState.openPct}%(occ:${rs.occupancy.length},q:${rs.entryQueue.length + rs.exitQueue.length})`)
+          .join(' ')
+        : '';
+      const rows = placements.map(({ ch, pose, x, hipY, floorY }) => {
+        const seatId = ch.seatTarget?.furnitureId || ch.seatTarget?.id || '-';
+        const owner = seatId !== '-' && mgr ? (mgr.getOwner?.(seatId) || '-') : (ch.seatClaim?.id || '-');
+        const navX = Math.round(ch.navX ?? ch.wx ?? 0);
+        const navY = Math.round(ch.navY ?? ch.wy ?? 0);
+        const renX = Math.round(x ?? ch.renderX ?? ch.wx ?? 0);
+        const renY = Math.round((pose?.isHipAnchored ? hipY : floorY) ?? ch.renderY ?? ch.wy ?? 0);
+        const tHipX = Number.isFinite(ch.seatTarget?.hipX) ? Math.round(ch.seatTarget.hipX) : null;
+        const tHipY = Number.isFinite(ch.seatTarget?.hipY) ? Math.round(ch.seatTarget.hipY) : null;
+        const deltaHip = tHipX !== null ? Math.hypot(renX - tHipX, renY - tHipY).toFixed(1) : '-';
+        const act = ch.idlePlan?.activityType || ch.status || '-';
+        const clip = pose?.clipName || '-';
+        const asset = pose?.assetVersion || (pose?.isV7 ? 'V7' : pose?.isV6 ? 'V6' : 'V4');
+        const phase = ch.seatPhase || ch.animState || '-';
+        const bad = pose?.seated && tHipX !== null && Number(deltaHip) > 2;
+        return {
+          selected: ch.id === selectedAgentId,
+          bad,
+          line: `${ch.id} | ${act} | ${clip} [${asset}] | ${phase} | seat:${seatId}(${owner}) | nav:(${navX},${navY}) ren:(${renX},${renY}) hip:${tHipX !== null ? `(${tHipX},${tHipY})` : '-'} Δ:${deltaHip}px`,
+        };
+      });
+
+      c.save();
+      c.font = '600 10.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+      const padX = 10;
+      const padY = 8;
+      const lineH = 15;
+      const header = `DIAGNOSTIK ${ver} · Zoom ${Math.round(camera.zoom * 100)}% · Kursi ${mgr ? mgr.listSeats().length : 0}${roomSummary ? ' · ' + roomSummary : ''}`;
+      let maxW = c.measureText(header).width;
+      for (const r of rows) maxW = Math.max(maxW, c.measureText(r.line).width);
+      const boxW = Math.min(width - 24, Math.ceil(maxW + padX * 2));
+      const boxH = padY * 2 + lineH * (rows.length + 1) + 4;
+      const x0 = 12;
+      const y0 = Math.max(58, height - boxH - 64);
+
+      c.fillStyle = 'rgba(8, 10, 14, 0.86)';
+      c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      c.lineWidth = 1;
+      roundRect(c, x0, y0, boxW, boxH, 10);
+      c.fill();
+      c.stroke();
+
+      c.textAlign = 'left';
+      c.textBaseline = 'top';
+      c.fillStyle = '#fde68a';
+      c.fillText(header, x0 + padX, y0 + padY);
+      rows.forEach((r, idx) => {
+        c.fillStyle = r.bad ? '#f87171' : (r.selected ? '#6ee7b7' : '#e5e7eb');
+        c.fillText(r.line, x0 + padX, y0 + padY + (idx + 1) * lineH + 3, boxW - padX * 2);
+      });
       c.restore();
     }
 
