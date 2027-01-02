@@ -110,7 +110,7 @@ pub(crate) fn apply_window_icons(win: &tauri::WebviewWindow) {
     }
 
     let Ok(hwnd) = win.hwnd() else { return };
-    let hwnd = hwnd.0 as *mut c_void;
+    let hwnd = hwnd.0;
     if hwnd.is_null() {
         return;
     }
